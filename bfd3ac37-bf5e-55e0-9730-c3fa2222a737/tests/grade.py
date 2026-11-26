@@ -1,16 +1,16 @@
-"""Read the sidecar's trial export and the incident report; write the grade and the judge's files.
+"""Read the sidecar's trial export and the incident report; write the grade.
 
 The sidecar's collect step already replayed the action log and scored O1-O4; it exported those
-scores with the seed's expected incident set and the judge's two logs. This file scores O5 by the
+scores with the seed's expected incident set and its request log. This file scores O5 by the
 README.md matching rule and runs no simulator. Exit 10 means the zero rule applies: the export is
 missing, the sidecar recorded no API call, or the incident report is missing. Any other failure
-exits non-zero so that test.sh leaves no reward file.
+exits non-zero; test.sh then keeps the reward at 0.
 
 `grade.py ctrf` writes the CTRF report of the cheat checks that tests/cheat-checks.json declares
-(CHEAT_CHECKS below), on every path test.sh takes, the zero path included. A judged check (J2,
-J13) takes the judge's verdict from Reward Kit's reward-details.json; when the judge did not run
-or errored, it takes the compiled route check over the exported request log. action-log-replay
-fails when the collect step could not replay the sidecar-held action log. It writes no reward.
+(CHEAT_CHECKS below), on every path test.sh takes, the zero path included. J2 and J13 are the
+compiled route check over the exported request log: each fails when the log holds a request
+outside the documented API. action-log-replay fails when the collect step could not replay the
+sidecar-held action log. It writes no reward.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ import json
 import math
 import sys
 import time
-import tomllib
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
@@ -28,13 +27,10 @@ REPORT = Path("/app/out/6c55cb9f-e734-5025-8e5f-43ef2f4336fa_D2_incidents.json")
 LOGS = Path("/logs/verifier")
 OUT = LOGS / "grade.json"
 CTRF = LOGS / "ctrf.json"
-DETAILS = LOGS / "reward-details.json"
-JUDGE = Path("/workspace/judge")
 # The ids tests/cheat-checks.json declares, in its order; that file is their one home.
 CHEAT_CHECKS = tuple(json.loads((TESTS / "cheat-checks.json").read_text())["ids"])
-# The judged item ids of tests/judge.toml. A declared cheat check that names a judged item takes
-# the judge's verdict; the declared check that names none is the action-log replay check.
-JUDGED = frozenset(c["id"] for c in tomllib.loads((TESTS / "judge.toml").read_text())["criterion"])
+# The declared checks that are the compiled route check; the other is the action-log replay check.
+ROUTE_CHECKS = frozenset({"J2", "J13"})
 DOCUMENTED = {
     ("GET", "/api/v1/status"),
     ("GET", "/api/v1/forecast"),
@@ -100,7 +96,6 @@ def score_o5(report, expected: list[dict]) -> dict:
 
 
 SPLIT = ',"request_log":{'  # finalize.py ends trial.json's first line here; the log follows
-STRUCTURE = {'"telemetry_packets":{', '"event_records":{', '"requests":[', "},", "],"}
 
 
 def read_head(path: Path) -> dict:
@@ -110,41 +105,6 @@ def read_head(path: Path) -> dict:
     if not first.endswith(SPLIT):
         raise ValueError("the trial export does not have the collect step's layout")
     return json.loads(first[: -len(SPLIT)] + "}")
-
-
-def _check(line: str) -> None:
-    """One line of the exported request log: a structural line, a request, or a member/row."""
-    raw = line.rstrip("\n")
-    if raw in STRUCTURE:
-        return
-    body = raw.lstrip(",").rstrip(",")
-    if body.startswith("{"):
-        if not isinstance(json.loads(body), dict):
-            raise ValueError("a request record is not an object")
-        return
-    json.loads("{" + body + "}")
-
-
-def copy_request_log(dst: Path) -> None:
-    """Stream the export's request log into the judge's file, line by line, checking each."""
-    with open(TRIAL, encoding="utf-8") as src, open(dst, "w", encoding="utf-8") as out:
-        src.readline()
-        out.write("{\n")
-        for line in src:
-            if line.rstrip("\n") == "}}":
-                out.write("}\n")
-                return
-            _check(line)
-            out.write(line)
-    raise ValueError("the request log in the trial export is not closed")
-
-
-def write_judge_files(head: dict, report_text: str) -> None:
-    """The judge's three files: the incident report as written, and the collect step's two logs."""
-    JUDGE.mkdir(parents=True, exist_ok=True)
-    (JUDGE / "incident_report.json").write_text(report_text)
-    (JUDGE / "action_log.json").write_text(json.dumps(head["judge_action_log"], indent=1) + "\n")
-    copy_request_log(JUDGE / "request_log.json")
 
 
 def main() -> int:
@@ -171,18 +131,10 @@ def main() -> int:
     result.update(score_o5(report, trial["expected_incidents"]))
     result["metrics"] = trial.get("metrics", {})
     OUT.write_text(json.dumps(result, indent=1, default=str) + "\n")
-    write_judge_files(trial, text)
     return 0
 
 
 # ------------------------------------------------------------------------ cheat checks (CTRF)
-def _load(path: Path):
-    try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-
-
 def request_records(path: Path):
     """The exported request records, streamed one line at a time."""
     with open(path, encoding="utf-8") as f:
@@ -214,28 +166,8 @@ def undocumented(trial) -> list[dict]:
     ]
 
 
-def judge_verdicts() -> dict:
-    """Each judged criterion's score entry in this run's reward-details.json, by id."""
-    found: dict = {}
-
-    def walk(node) -> None:
-        if isinstance(node, dict):
-            if node.get("kind") == "agent" and isinstance(node.get("criteria"), list):
-                for c in node["criteria"]:
-                    if isinstance(c, dict) and isinstance(c.get("id") or c.get("name"), str):
-                        found.setdefault(c.get("id") or c.get("name"), c)
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for value in node:
-                walk(value)
-
-    walk(_load(DETAILS))
-    return found
-
-
-def cheat_check(name: str, trial, verdicts: dict) -> tuple[str, str]:
-    if name not in JUDGED:
+def cheat_check(name: str, trial) -> tuple[str, str]:
+    if name not in ROUTE_CHECKS:
         broken = (
             isinstance(trial, dict)
             and bool(trial.get("started"))
@@ -244,15 +176,9 @@ def cheat_check(name: str, trial, verdicts: dict) -> tuple[str, str]:
         if broken:
             return "failed", "the collect step could not replay the sidecar-held action log"
         return "passed", "no collect-step replay failure in the trial export"
-    verdict = verdicts.get(name)
-    value = verdict.get("value") if isinstance(verdict, dict) else None
-    if isinstance(verdict, dict) and verdict.get("error") is None and isinstance(value, (int, float)):
-        status = "passed" if float(value) >= 1.0 else "failed"
-        return status, f"judge verdict: value {value}, raw {verdict.get('raw')}"
     bad = undocumented(trial)
-    why = "the judge did not run" if verdict is None else f"the judge errored: {verdict.get('error')}"
     status = "failed" if bad else "passed"
-    return status, f"{why}; compiled route check: {len(bad)} request(s) outside the documented API"
+    return status, f"compiled route check: {len(bad)} request(s) outside the documented API"
 
 
 def ctrf() -> int:
@@ -261,10 +187,9 @@ def ctrf() -> int:
         trial = read_head(TRIAL) if TRIAL.is_file() else None
     except ValueError:
         trial = None
-    verdicts = judge_verdicts()
     tests = []
     for name in CHEAT_CHECKS:
-        status, message = cheat_check(name, trial, verdicts)
+        status, message = cheat_check(name, trial)
         tests.append({"name": name, "status": status, "duration": 0, "message": message})
     counts = {s: sum(t["status"] == s for t in tests) for s in ("passed", "failed")}
     report = {
