@@ -23,10 +23,20 @@ python3 /tests/grade.py >"$logs/grade.log" 2>&1 || fail "grade.py exited $?: no 
 
 scratch=/tmp/rk
 rm -rf "$scratch" && mkdir -p "$scratch"
-cp /tests/test_output.py /tests/reward.toml "$scratch/"
+cp /tests/test_output.py "$scratch/" && cp /tests/reward-compiled.toml "$scratch/reward.toml"
 REWARD_SCOPE=full timeout 1200 rewardkit "$scratch" --workspace /workspace --output "$rk" >"$logs/rewardkit.log" 2>&1 \
   || fail "Reward Kit failed; reward 0"
 python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["reward"] < 1.0 - 1e-9)' "$rk" \
   || fail "Reward Kit score below 1.0, or no readable score; reward 0"
 echo 1 >/logs/verifier/reward.txt
+# Weight-0 judge (tests/judge.toml, judge = 0.0 in tests/reward.toml): it runs only after
+# /logs/verifier/reward.txt is final, writes only under /logs/verifier/judge/, is bounded to 600 s,
+# and its outcome is ignored, so it can never change reward.txt or the exit status.
+judge_dir=/logs/verifier/judge
+rm -rf /tmp/rk-judge "$judge_dir"
+mkdir -p /tmp/rk-judge "$judge_dir"
+{ cp /tests/test_output.py /tests/reward.toml /tests/judge.toml /tmp/rk-judge/ \
+  && REWARD_SCOPE=full timeout -k 10 600 rewardkit /tmp/rk-judge --workspace /workspace --output "$judge_dir/rewardkit.json"; } \
+  >"$judge_dir/rewardkit.log" 2>&1 \
+  || echo "the judge did not complete; it carries weight 0, so the reward is the compiled all-pass" >>"$judge_dir/rewardkit.log"
 exit 0

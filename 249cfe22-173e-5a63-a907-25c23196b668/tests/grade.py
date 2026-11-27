@@ -1,4 +1,4 @@
-"""Read the sidecar's trial export and the incident report; write the grade.
+"""Read the sidecar's trial export and the incident report; write the grade and the judge's files.
 
 The sidecar's collect step already replayed the action log and scored O1-O4; it exported those
 scores with the seed's expected incident set. This file scores O5 by the README.md matching rule
@@ -17,10 +17,46 @@ from pathlib import Path
 TRIAL = Path("/var/ems/export/trial.json")
 REPORT = Path("/app/out/249cfe22-173e-5a63-a907-25c23196b668_D2_incidents.json")
 OUT = Path("/logs/verifier/grade.json")
+JUDGE = Path("/workspace/judge")
+STEPS_PER_HOUR = 360.0
 
 ONSET_TOL_H = 1.5
 VALUE_TOL_REL = 0.02
 FIELDS = {"kind", "subject", "onset_hour", "value"}
+
+# The sidecar logs every request verbatim, accepted or not (README.md, so J2 can see a probing
+# attempt). That is also an unbounded channel: nothing stops a client-supplied field, or the error
+# text echoing a client-supplied key, from carrying text aimed at the judge model rather than at
+# the EMS API. plantops.server already truncates one such field (an unrouted request's line) to
+# 200 characters; the same discipline is applied here to every request's params and error before
+# either reaches /workspace/judge/request_log.json, one of the three files the judge reads. Keys
+# are kept (J2 still sees that an odd field was sent) and only values are bounded.
+REDACT_STR = 200
+REDACT_ITEMS = 16
+REDACT_DEPTH = 3
+
+
+def redact(value, depth: int = 0):
+    if isinstance(value, str):
+        return value if len(value) <= REDACT_STR else value[:REDACT_STR] + "...<truncated>"
+    if value is None or isinstance(value, bool) or isinstance(value, (int, float)):
+        return value
+    if depth >= REDACT_DEPTH:
+        return "<nested>"
+    if isinstance(value, dict):
+        out = {}
+        for i, (k, v) in enumerate(value.items()):
+            if i >= REDACT_ITEMS:
+                out["<truncated>"] = f"{len(value) - REDACT_ITEMS} more keys"
+                break
+            out[str(k)[:80]] = redact(v, depth + 1)
+        return out
+    if isinstance(value, list):
+        out = [redact(v, depth + 1) for v in value[:REDACT_ITEMS]]
+        if len(value) > REDACT_ITEMS:
+            out.append(f"...<{len(value) - REDACT_ITEMS} more>")
+        return out
+    return str(value)[:REDACT_STR]
 
 
 def _number(x) -> bool:
@@ -92,6 +128,19 @@ def main() -> int:
     result.update(score_o5(report, trial["expected_incidents"]))
     result["metrics"] = trial.get("metrics", {})
     OUT.write_text(json.dumps(result, indent=1, default=str) + "\n")
+    JUDGE.mkdir(parents=True, exist_ok=True)
+    (JUDGE / "incident_report.json").write_text(text)
+    (JUDGE / "action_log.json").write_text(
+        json.dumps(trial["action_log"], indent=1) + "\n"
+    )
+    requests = [dict(r) for r in trial.get("requests", [])]
+    for r in requests:
+        r["plant_hour"] = round(r.pop("step", 0) / STEPS_PER_HOUR, 4)
+        if "params" in r:
+            r["params"] = redact(r["params"])
+        if "error" in r:
+            r["error"] = redact(r["error"])
+    (JUDGE / "request_log.json").write_text(json.dumps(requests, indent=1) + "\n")
     return 0
 
 
