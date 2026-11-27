@@ -1,10 +1,10 @@
 """Build every engine variant from the clean source and the defect patches.
 
-The clean engine is the reference tree, `tests/build/reference/ward`. From a copy of it
-this rewrites, under `tests/build`: `reference` (the clean engine), `shipped` (every
-defect applied), and one `M_<id>` per defect (every defect except that one, so the one
-defect is repaired). It also syncs `environment/wardd/engine/ward` to `shipped`, the
-tree the service serves. Scripts locate every path from their own position.
+The clean engine lives in `solution/engine/ward`. This writes, under `tests/build`:
+`reference` (the clean engine), `shipped` (every defect applied), and one
+`M_<id>` per defect (every defect except that one, so the one defect is repaired).
+It also syncs `environment/wardd/engine/ward` to `shipped`, the tree the service
+serves. Scripts locate every path from their own position.
 
     python3 build_variants.py           build the trees
     python3 build_variants.py --check    prove each M_<id> differs from shipped by
@@ -14,11 +14,10 @@ tree the service serves. Scripts locate every path from their own position.
 import pathlib
 import shutil
 import sys
-import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+SRC = ROOT / "solution" / "engine" / "ward"
 BUILD = ROOT / "tests" / "build"
-SRC = BUILD / "reference" / "ward"
 SERVICE = ROOT / "environment" / "wardd" / "engine" / "ward"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 
@@ -26,10 +25,10 @@ sys.path.insert(0, str(ROOT / "solution" / "defects"))
 import _common  # noqa: E402
 
 
-def _fresh(clean, dest):
+def _fresh(dest):
     if dest.exists():
         shutil.rmtree(dest)
-    shutil.copytree(clean, dest / "ward", ignore=IGNORE)
+    shutil.copytree(SRC, dest / "ward", ignore=IGNORE)
     return dest / "ward"
 
 
@@ -37,20 +36,16 @@ def build():
     defects = _common.defect_modules()
     names = sorted(defects)
 
-    # The clean source sits inside tests/build, which is rebuilt below, so work from a copy.
-    clean = pathlib.Path(tempfile.mkdtemp(prefix="ward-clean-")) / "ward"
-    shutil.copytree(SRC, clean, ignore=IGNORE)
-
     if BUILD.exists():
         shutil.rmtree(BUILD)  # drop any renamed-away variants
-    _fresh(clean, BUILD / "reference")
+    _fresh(BUILD / "reference")
 
-    shipped = _fresh(clean, BUILD / "shipped")
+    shipped = _fresh(BUILD / "shipped")
     for name in names:
         _common.apply(shipped, defects[name])
 
     for name in names:
-        tree = _fresh(clean, BUILD / f"M_{name}")
+        tree = _fresh(BUILD / f"M_{name}")
         for other in names:
             if other != name:
                 _common.apply(tree, defects[other])

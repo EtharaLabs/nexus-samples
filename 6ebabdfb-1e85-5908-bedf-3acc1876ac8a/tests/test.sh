@@ -2,17 +2,13 @@
 # Binary reward (task.toml reward_type = "binary", Reward Kit 0.2.4). grade.py re-runs
 # every finding against the reference, the shipped engine and the twelve single-fix
 # variants, stages the judge's inputs, and writes the twenty compiled items
-# tests/test_output.py reads. Reward Kit scores them with tests/reward-compiled.toml
-# (test_output only, all-pass), so the reward is 1 only when all twenty pass with the
-# precision gate clear.
-# FAIL-CLOSED: /logs/verifier/reward.txt starts at 0. A missing or invalid findings.json
-# (grade.py's gate is then not clear), a grade.py failure, a compiled item that fails, a
-# Reward Kit failure or a score below 1.0 writes 0 and exits non-zero through fault().
-# After a passing trial's reward is written, the weight-0 judge of tests/judge.toml runs
-# (tests/reward.toml gives it weight 0.0), bounded to 600 s and writing its scores under
-# /logs/verifier/judge/. The judge runs as the same user as this script, so once it has
-# exited the reward already decided is written again and the exit status already decided
-# is kept: the judge never changes either.
+# tests/test_output.py reads. When all twenty pass with the precision gate clear,
+# Reward Kit also runs the judged criteria of tests/judge.toml, and tests/reward.toml
+# weights the compiled items 1 and the judge 0, so the judge's verdicts are reported and
+# never change the reward. A judge that cannot run, fails or times out is dropped and the
+# compiled items are scored alone; that fallback refuses a judge that carries weight.
+# reward.txt starts at 0 and becomes 1 only when Reward Kit's reward is 1.0, so every
+# path ends with a reward: a grader or Reward Kit fault leaves it at 0.
 #
 # The grader's own files are found beside this script, and the judge's inputs are staged
 # in judge/ under the working directory. Three locations are Harbor's: the directory it
@@ -20,17 +16,18 @@
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 logs=/logs/verifier
+out=$logs/reward.txt
 rk=$logs/rewardkit.json
 judge=judge
 mkdir -p "$logs" "$judge"
-rm -f /logs/verifier/reward.txt "$rk" "$logs/reward.json" "$logs/reward-details.json" "$logs/grade.json"
-echo 0 >/logs/verifier/reward.txt
+rm -f "$out" "$rk" "$logs/reward.json" "$logs/reward-details.json" "$logs/grade.json"
+echo 0 >"$out"
 
 fault() {
-  echo "$1; the reward stays 0"
+  echo "VERIFIER FAULT: $1; the reward stays 0"
   rm -f "$logs/reward.json"
-  echo 0 >/logs/verifier/reward.txt
-  exit 1
+  echo 0 >"$out"
+  exit 0
 }
 
 FINDINGS=/app/out/findings.json
@@ -57,32 +54,66 @@ for rec in report.get("findings", []):
     print(f"  finding {rec.get('index')}: " + " ".join(str(n) for n in notes))
 PY
 
-python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); i = r.get("items", {}); sys.exit(not (r.get("gate", {}).get("ok") and len(i) == 20 and all(v >= 1.0 for v in i.values())))' "$logs/grade.json" \
-  || fault "a compiled item failed or the precision gate is not clear"
+if ! python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); i = r.get("items", {}); sys.exit(not (r.get("gate", {}).get("ok") and len(i) == 20 and all(v >= 1.0 for v in i.values())))' "$logs/grade.json"; then
+  echo "reward: 0 (a compiled item failed, so the judge is not consulted)"
+  exit 0
+fi
 
 # Reward Kit reads the compiled items from grade.json beside test_output.py.
-scratch=/tmp/rk
-rm -rf "$scratch" && mkdir -p "$scratch"
-cp "$here/test_output.py" "$logs/grade.json" "$scratch/" && cp "$here/reward-compiled.toml" "$scratch/reward.toml"
-REWARD_SCOPE=full timeout 1500 rewardkit "$scratch" --workspace . --output "$rk" >"$logs/rewardkit.log" 2>&1 \
-  || { tail -40 "$logs/rewardkit.log"; fault "Reward Kit failed"; }
-python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["reward"] < 1.0 - 1e-9)' "$rk" \
-  || fault "Reward Kit score below 1.0, or no readable score"
-rm -f "$logs/reward.json"
-echo 1 >/logs/verifier/reward.txt
-echo "reward: 1"
-# Weight-0 judge (tests/judge.toml, judge = 0.0 in tests/reward.toml): it runs only after
-# /logs/verifier/reward.txt is final, writes only under /logs/verifier/judge/, is bounded to 600 s,
-# and its outcome is ignored, so it can never change reward.txt or the exit status.
-judge_dir=/logs/verifier/judge
-rm -rf /tmp/rk-judge "$judge_dir"
-mkdir -p /tmp/rk-judge "$judge_dir"
-{ cp "$here/test_output.py" "$here/reward.toml" "$here/judge.toml" "$logs/grade.json" /tmp/rk-judge/ \
-  && REWARD_SCOPE=full timeout -k 10 600 rewardkit /tmp/rk-judge --workspace . --output "$judge_dir/rewardkit.json"; } \
-  >"$judge_dir/rewardkit.log" 2>&1 \
-  || echo "the judge did not complete; it carries weight 0, so the reward is the compiled all-pass" >>"$judge_dir/rewardkit.log"
-# The judge has exited: write the reward already decided again, whatever the judge left.
-chmod u+rwx "$logs" 2>/dev/null
-rm -f /logs/verifier/reward.txt
-echo 1 >/logs/verifier/reward.txt
+stage="$(mktemp -d)"
+cp "$here/test_output.py" "$here/reward.toml" "$here/judge.toml" "$logs/grade.json" "$stage/"
+if ! REWARD_SCOPE=full timeout 1500 rewardkit "$stage" --workspace . --output "$rk" >"$logs/rewardkit.log" 2>&1; then
+  tail -40 "$logs/rewardkit.log"
+  python3 - "$here/reward.toml" "$stage/reward.toml" <<'PY' || fault "Reward Kit failed and the judge carries weight"
+import json
+import pathlib
+import sys
+import tomllib
+
+config = tomllib.loads(open(sys.argv[1]).read())
+rewards = config.get("reward", [])
+if not rewards or any(float(r.get("weights", {}).get("judge", 1.0)) != 0.0 for r in rewards):
+    sys.exit("tests/reward.toml gives the judge weight, so its failure stands")
+lines = []
+for r in rewards:
+    lines.append("[[reward]]")
+    for key, value in r.items():
+        if key == "weights":
+            kept = ", ".join(f"{k} = {float(v)!r}" for k, v in value.items() if k != "judge")
+            lines.append(f"weights = {{ {kept} }}")
+        else:
+            lines.append(f"{key} = {json.dumps(value)}")
+    lines.append("")
+for name, table in config.get("scoring", {}).items():
+    lines.append(f"[scoring.{name}]")
+    lines.extend(f"{key} = {json.dumps(value)}" for key, value in table.items())
+    lines.append("")
+target = pathlib.Path(sys.argv[2])
+target.unlink(missing_ok=True)
+target.write_text("\n".join(lines))
+PY
+  rm -f "$stage/judge.toml"
+  echo "the judge did not complete; it carries no weight, so the compiled items are scored alone"
+  REWARD_SCOPE=full rewardkit "$stage" --workspace . --output "$rk" >>"$logs/rewardkit.log" 2>&1 \
+    || { tail -40 "$logs/rewardkit.log"; fault "Reward Kit failed"; }
+fi
+python3 - "$rk" "$logs/reward-details.json" <<'PY'
+import json
+import pathlib
+import sys
+
+body = json.loads(pathlib.Path(sys.argv[1]).read_text())
+print("reward kit:", json.dumps({k: v for k, v in body.items() if not isinstance(v, (dict, list))}))
+details = pathlib.Path(sys.argv[2])
+if details.exists():
+    try:
+        for name, rec in json.loads(details.read_text()).items():
+            print(f"  {name}: {json.dumps(rec)[:400]}")
+    except Exception:
+        pass
+PY
+if python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["reward"] < 1.0 - 1e-9)' "$rk"; then
+  echo 1 >"$out"
+fi
+echo "reward: $(cat "$out")"
 exit 0

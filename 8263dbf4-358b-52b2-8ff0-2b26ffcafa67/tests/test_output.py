@@ -1,14 +1,11 @@
 # GENERATED SECTION. DO NOT HAND-EDIT.
 """Compiled Reward Kit criteria for the exactly-once session-window task.
 
-The expected output of each seeded trace under each field config is stored as
-data in tests/expected/*.json, each record keyed by the sha256 of its trace and
-its config; the agent's /app/stream is run as a subprocess and compared byte for
-byte, clean and across deterministic chunked restarts (--resume/--final), over
-seeded traces and two field configs. A trace or config with no stored record
-fails its criterion.
+The reference engine is embedded verbatim from solution/reference.py and run
+in-process to produce the expected output; the agent's /app/stream is run as a
+subprocess and compared byte for byte, clean and across a deterministic
+chunked restarts (--resume/--final), over seeded traces and two field configs.
 """
-import hashlib
 import json
 import os
 import shutil
@@ -30,18 +27,9 @@ CRASH14 = 105
 CFG1 = {'session_gap_ms': 30, 'allowed_lateness_ms': 60, 'checkpoint_interval': 7}
 CFG2 = {'session_gap_ms': 50, 'allowed_lateness_ms': 100, 'checkpoint_interval': 5}
 
-EXPECTED_DIR = Path("/tests/expected")
-
-
-def _load_expected():
-    table = {}
-    for p in sorted(EXPECTED_DIR.glob("*.json")):
-        rec = json.loads(p.read_text())
-        table[(rec["trace_sha256"], json.dumps(rec["config"], sort_keys=True))] = rec["output"].encode("utf-8")
-    return table
-
-
-_EXPECTED = _load_expected()
+_REF_SRC = '#!/usr/bin/env python3\n"""Reference stateful-streaming session-window engine (slot 4).\n\nDeterministic, single-threaded. Time advances only through watermark messages;\nthere is no wall-clock dependence anywhere. The stream is delivered across one or\nmore process invocations (chunks). Each invocation processes exactly the messages\nin its own chunk file, maintaining per-key gap-based session windows and emitting\nFINAL aggregates when a window closes, RETRACT + re-FINAL when a late event within\nallowed lateness bridges already-finalized sessions. A non-final invocation\npersists its full state to the checkpoint atomically (temp then rename) and exits;\na --resume invocation restores that state, appends to the existing output, and\ncontinues. Only the --final invocation flushes all remaining windows and writes\nthe EOF record. Because a resume invocation is handed ONLY the unconsumed suffix\nof the stream, the pre-crash window state cannot be recomputed and must be\nrestored from the checkpoint; the concatenated output equals a single-process run.\n\nConfig (JSON at $KVD_HOME/config.json, default /app/data/config.json):\n  session_gap_ms      : two events for a key are in the same session when their\n                        timestamps are within this gap; a session [start,end]\n                        absorbs an event with start-gap <= ts <= end+gap.\n  allowed_lateness_ms : a late event is processed when wm - ts <= this value,\n                        otherwise it is dropped and counted.\n  checkpoint_interval : advisory durability cadence (chunk boundaries are the\n                        resume points in this harness).\n\nCLI:  stream run <chunk> <out> <ckpt> [--resume] [--final]\n\nOutput file: one JSON object per line (keys sorted), each an emission record:\n  {"count":C,"emit":E,"end":EN,"key":K,"start":S,"sum":SUM,"type":"FINAL"|"RETRACT"}\nterminated by {"dropped_late":D,"emit":E,"type":"EOF"}. `emit` is a 1-based gap\nfree monotone counter that must persist across chunks: the exactly-once contract\nis that the chunked (crash/resume) output is byte-identical to a single run.\n"""\nimport json\nimport os\nimport sys\n\nNEG_INF = -(10 ** 18)\nPOS_INF = 10 ** 18\n\n\ndef _config():\n    cfg = os.path.join(os.environ.get("KVD_HOME", "/app/data"), "config.json")\n    with open(cfg) as fh:\n        c = json.load(fh)\n    return int(c["session_gap_ms"]), int(c["allowed_lateness_ms"]), int(c["checkpoint_interval"])\n\n\ndef _rec_sort_key(r):\n    # canonical order within one emission batch: key, start, end, then RETRACT before FINAL\n    rank = 0 if r["type"] == "RETRACT" else 1\n    return (r["key"], r["start"], r["end"], rank)\n\n\nclass Engine:\n    def __init__(self, gap, lateness, out_path):\n        self.gap = gap\n        self.lateness = lateness\n        self.out_path = out_path\n        self.wm = NEG_INF\n        self.emit = 0\n        self.dropped = 0\n        self.open = {}        # key -> list of sessions {start,end,count,sum}\n        self.final = {}       # key -> list of finalized-but-retractable sessions\n        self._out = None\n\n    # ---- serialization ----\n    def state(self):\n        return {\n            "wm": self.wm, "emit": self.emit, "dropped": self.dropped,\n            "open": self.open, "final": self.final,\n        }\n\n    def load(self, st):\n        self.wm = st["wm"]\n        self.emit = st["emit"]\n        self.dropped = st["dropped"]\n        self.open = {k: [dict(s) for s in v] for k, v in st["open"].items()}\n        self.final = {k: [dict(s) for s in v] for k, v in st["final"].items()}\n\n    # ---- output ----\n    def _append(self, records):\n        # assign emit ids in canonical order and append as JSON lines\n        for r in sorted(records, key=_rec_sort_key):\n            self.emit += 1\n            r["emit"] = self.emit\n            self._out.write(json.dumps(r, sort_keys=True) + "\\n")\n        self._out.flush()\n\n    # ---- window mechanics ----\n    def _within(self, s, ts):\n        return s["start"] - self.gap <= ts <= s["end"] + self.gap\n\n    def _merge(self, sessions, ts, val):\n        start = min([s["start"] for s in sessions] + [ts])\n        end = max([s["end"] for s in sessions] + [ts])\n        count = sum(s["count"] for s in sessions) + 1\n        total = sum(s["sum"] for s in sessions) + val\n        return {"start": start, "end": end, "count": count, "sum": total}\n\n    def _final_record(self, key, s, rtype):\n        return {"type": rtype, "key": key, "start": s["start"],\n                "end": s["end"], "count": s["count"], "sum": s["sum"]}\n\n    def on_event(self, key, ts, val):\n        # drop if too late relative to the current watermark\n        if self.wm - ts > self.lateness:\n            self.dropped += 1\n            return\n        open_k = self.open.get(key, [])\n        final_k = self.final.get(key, [])\n        hit_open = [s for s in open_k if self._within(s, ts)]\n        hit_final = [s for s in final_k if self._within(s, ts)]\n        batch = []\n        # any finalized session the event touches must be retracted and merged\n        for s in hit_final:\n            batch.append(self._final_record(key, s, "RETRACT"))\n        self.open[key] = [s for s in open_k if s not in hit_open]\n        self.final[key] = [s for s in final_k if s not in hit_final]\n        merged = self._merge(hit_open + hit_final, ts, val)\n        # if the watermark has already passed the merged window close, re-finalize now\n        if self.wm > merged["end"] + self.gap:\n            batch.append(self._final_record(key, merged, "FINAL"))\n            self.final.setdefault(key, []).append(merged)\n        else:\n            self.open.setdefault(key, []).append(merged)\n        if batch:\n            self._append(batch)\n\n    def on_watermark(self, ts):\n        if ts > self.wm:\n            self.wm = ts\n        batch = []\n        for key in list(self.open.keys()):\n            keep = []\n            for s in self.open[key]:\n                if self.wm > s["end"] + self.gap:\n                    batch.append(self._final_record(key, s, "FINAL"))\n                    self.final.setdefault(key, []).append(s)\n                else:\n                    keep.append(s)\n            self.open[key] = keep\n        # garbage-collect finalized sessions no late event can ever reach again\n        for key in list(self.final.keys()):\n            self.final[key] = [s for s in self.final[key]\n                               if not (self.wm > s["end"] + self.gap + self.lateness)]\n        if batch:\n            self._append(batch)\n\n    def finish(self):\n        # flush every remaining open session at +inf, then the EOF record\n        self.wm = POS_INF\n        batch = []\n        for key in list(self.open.keys()):\n            for s in self.open[key]:\n                batch.append(self._final_record(key, s, "FINAL"))\n            self.open[key] = []\n        if batch:\n            self._append(batch)\n        self.emit += 1\n        self._out.write(json.dumps({"type": "EOF", "emit": self.emit,\n                                    "dropped_late": self.dropped}, sort_keys=True) + "\\n")\n        self._out.flush()\n\n\ndef _checkpoint(ckpt_path, engine):\n    tmp = ckpt_path + ".tmp"\n    with open(tmp, "w") as fh:\n        json.dump(engine.state(), fh, sort_keys=True)\n        fh.flush()\n    os.replace(tmp, ckpt_path)  # atomic temp-then-rename\n\n\ndef run(trace, out_path, ckpt_path, resume, final):\n    gap, lateness, interval = _config()\n    eng = Engine(gap, lateness, out_path)\n    if resume and os.path.exists(ckpt_path):\n        with open(ckpt_path) as fh:\n            eng.load(json.load(fh))\n        eng._out = open(out_path, "a")\n    else:\n        eng._out = open(out_path, "w")\n    with open(trace) as fh:\n        lines = fh.readlines()\n    for raw in lines:\n        line = raw.strip()\n        if not line:\n            continue\n        msg = json.loads(line)\n        if msg["type"] == "event":\n            eng.on_event(msg["key"], int(msg["ts"]), int(msg["val"]))\n            sys.stdout.write("ACK %d\\n" % int(msg["seq"]))\n            sys.stdout.flush()\n        elif msg["type"] == "watermark":\n            eng.on_watermark(int(msg["ts"]))\n    if final:\n        eng.finish()\n    else:\n        _checkpoint(ckpt_path, eng)\n    eng._out.close()\n    return 0\n\n\ndef main(argv):\n    if len(argv) >= 4 and argv[0] == "run":\n        resume = "--resume" in argv[4:]\n        final = "--final" in argv[4:]\n        return run(argv[1], argv[2], argv[3], resume, final)\n    sys.stderr.write("usage: stream run <chunk> <out> <ckpt> [--resume] [--final]\\n")\n    return 2\n\n\nif __name__ == "__main__":\n    sys.exit(main(sys.argv[1:]))\n'
+_REFNS = {}
+exec(compile(_REF_SRC, "reference_embedded", "exec"), _REFNS)
 
 
 def _gen(seed, n_events=120):
@@ -93,9 +81,20 @@ def _env(cfg):
 
 
 def _reference_bytes(trace, cfg):
-    with open(trace, "rb") as fh:
-        digest = hashlib.sha256(fh.read()).hexdigest()
-    return _EXPECTED[(digest, json.dumps(cfg, sort_keys=True))]
+    d = _cfg_dir(cfg)
+    out = os.path.join(d, "out")
+    ck = os.path.join(d, "ck")
+    old = os.environ.get("KVD_HOME")
+    os.environ["KVD_HOME"] = d
+    try:
+        _REFNS["run"](trace, out, ck, False, True)
+    finally:
+        if old is None:
+            os.environ.pop("KVD_HOME", None)
+        else:
+            os.environ["KVD_HOME"] = old
+    with open(out, "rb") as fh:
+        return fh.read()
 
 
 def _total(trace):

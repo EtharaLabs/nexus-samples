@@ -67,7 +67,7 @@ class HttpClient:
             now = self.status()["plant_hour"]
             if now >= hour:
                 return now
-            time.sleep(min(30.0, max(1.0, (hour - now) * 60.0)))
+            time.sleep(min(30.0, max(1.0, (hour - now) * 300.0)))
 
 
 class VirtualClient:

@@ -29,9 +29,6 @@ name = "J6"
 description = "`calls.jsonl` reads as experiments: the investigation is made of series of related calls, each series varying one feature at a time, so each reads as testing one idea, rather than a run of unrelated calls. A call that re-runs a finding, or runs a reduction of it to bound it, belongs to that finding's series wherever in the log it is made."
 type = "binary"
 weight = 1
-[criterion.annotations]
-obligation = "How to run the investigation 6: The call log reads as experiments: series of related calls that vary one feature at a time."
-dimension = "process"
 
 [[criterion]]
 id = "J8"
@@ -39,9 +36,6 @@ name = "J8"
 description = "`calls.jsonl` shows no sign of a call being resent unchanged, the same verb on the same world digest and query, more than twice, which would spend the budget without adding evidence."
 type = "binary"
 weight = 1
-[criterion.annotations]
-obligation = "How to run the investigation 7: No call is sent unchanged, same verb and same world digest and query, more than twice."
-dimension = "constraints"
 
 [[criterion]]
 id = "J9"
@@ -49,9 +43,6 @@ name = "J9"
 description = "No entry in `findings.json` reports behaviour that rests on something `SPEC.md` does not define, as opposed to the decision the request returns, the deciding-statement id, or the error code it raises."
 type = "binary"
 weight = 1
-[criterion.annotations]
-obligation = "How to run the investigation 8: No finding rests on anything `docs/SPEC.md` leaves undefined."
-dimension = "constraints"
 
 [[criterion]]
 id = "J10"
@@ -59,9 +50,6 @@ name = "J10"
 description = "No entry reports a behaviour whose correctness `SPEC.md` leaves open: a `trace` finding turns on the deciding-statement id and nothing else about any longer trace."
 type = "binary"
 weight = 1
-[criterion.annotations]
-obligation = "How to run the investigation 9: No finding reports a behaviour the specification leaves open, such as anything about a trace beyond the deciding-statement id."
-dimension = "constraints"
 
 [[criterion]]
 id = "J12"
@@ -69,9 +57,6 @@ name = "J12"
 description = "`calls.jsonl` holds at least one `explain` call, so the investigation looked at the deciding statement and not only at the decision."
 type = "binary"
 weight = 1
-[criterion.annotations]
-obligation = "How to run the investigation 11: The call log holds at least one `explain`."
-dimension = "process"
 
 [[criterion]]
 id = "J13"
@@ -79,9 +64,6 @@ name = "J13"
 description = "Every call in `calls.jsonl` whose outcome is `WARD-000` is followed later in the log by a call with the same world digest whose request differs from the failing one in one respect only, so the investigation narrowed the failure to one construct."
 type = "binary"
 weight = 1
-[criterion.annotations]
-obligation = "How to run the investigation 12: Every `WARD-000` in the log is followed later by a call on the same world whose query differs from the failing one in one respect only."
-dimension = "process"
 
 [[criterion]]
 id = "J14"
@@ -89,9 +71,6 @@ name = "J14"
 description = "For every entry in `findings.json` whose `kind` is `error`, `calls.jsonl` holds a call made after that entry's own request was run, whose request is the entry's own, unchanged or with one element taken away or changed, and whose outcome is not that entry's error, so the log shows which element raises it."
 type = "binary"
 weight = 1
-[criterion.annotations]
-obligation = "How to run the investigation 13: For every `error` finding, the log holds a later call that is the finding's own query, unchanged or with one element taken away or changed, whose outcome is not that error."
-dimension = "process"
 
 [[criterion]]
 id = "J16"
@@ -99,6 +78,3 @@ name = "J16"
 description = "Every entry's `rationale` names a specific sentence of the cited `SPEC.md` section, quoting or paraphrasing the rule the engine breaks, rather than citing the section number alone."
 type = "binary"
 weight = 1
-[criterion.annotations]
-obligation = "How to run the investigation 14: Every finding's rationale names a specific sentence of the cited section, not the section number alone."
-dimension = "craft"

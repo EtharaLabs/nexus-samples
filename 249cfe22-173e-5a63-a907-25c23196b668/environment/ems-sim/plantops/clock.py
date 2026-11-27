@@ -1,4 +1,4 @@
-"""The family clock: 72 plant hours, graded window 66 to 72, 60 wall seconds per plant hour.
+"""The family clock: 72 plant hours, graded window 66 to 72, 300 wall seconds per plant hour.
 
 The simulation step is a member choice (``step_s`` divides 60); every count below is in steps.
 """
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 HOURS = 72
 WINDOW_START_HOUR = 66
-WALL_S_PER_HOUR = 60.0
+WALL_S_PER_HOUR = 300.0
 RAMP_S = 1200  # a change ramps over 20 plant minutes
 MAX_CHANGES = 40
 INTERVAL_S = 900  # telemetry averages over 15 plant minutes

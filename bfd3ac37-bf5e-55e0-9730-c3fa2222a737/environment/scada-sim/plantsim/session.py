@@ -1,6 +1,6 @@
 """One trial's SCADA session: the plant clock, the API operations, and the grader-only logs.
 
-Plant time starts at the first API call. In paced mode one plant hour takes 60 wall-clock
+Plant time starts at the first API call. In paced mode one plant hour takes 150 wall-clock
 seconds; in virtual mode (build-time seed admission, build proofs) a caller advances the clock itself. Every
 request is logged in served order with the step at which it was served, its method, path, query
 or body, HTTP status, error, and the response body served; every accepted control change is logged
@@ -20,7 +20,7 @@ from .model import ControlError, forecast
 from .params import N_STEPS, STEPS_PER_HOUR
 from .scada import ALL_TAGS, RAW_QUOTA, RAW_SPAN, Scada
 
-WALL_S_PER_HOUR = 60.0
+WALL_S_PER_HOUR = 150.0
 WALL_S_PER_STEP = WALL_S_PER_HOUR / STEPS_PER_HOUR
 
 # The documented operations; GET /api/v1/openapi.json is answered by the server itself.

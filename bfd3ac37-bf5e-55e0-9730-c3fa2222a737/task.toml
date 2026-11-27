@@ -23,9 +23,9 @@ tags = ["district-heating", "scada", "operations", "control"]
 platforms = ["linux/amd64", "linux/arm64"]
 null_floor = 0.0
 compilation_floor = 0.90
-discrimination_weight = 1.0
+discrimination_weight = 0.238096
 expert_time_estimate_hours = 10.0
-reward_reading = "The reward is binary: 1 only when the Reward Kit score, the all-pass of the compiled items O1-O5 (tests/reward-compiled.toml; the judge in tests/reward.toml carries weight 0.0), is exactly 1.0, that is when every compiled item passes, otherwise 0. The mean reward is the pass rate."
+reward_reading = "The reward is binary: 1 only when the Reward Kit score (1.0 x compiled + 0.0 x judged, per tests/reward.toml) is exactly 1.0, that is when every compiled item O1-O5 passes, otherwise 0; the judged items are reported without changing the reward. The mean reward is the pass rate."
 
 [verifier]
 timeout_sec = 3000.0
@@ -40,6 +40,10 @@ command = "python3 /opt/scada/finalize.py"
 timeout_sec = 120.0
 
 [verifier.env]
+ANTHROPIC_API_BASE = "${ANTHROPIC_API_BASE:-https://api.anthropic.com}"
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
+OPENAI_API_KEY = "${OPENAI_API_KEY:-}"
+OPENAI_BASE_URL = "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
 LITELLM_LOCAL_MODEL_COST_MAP = "True"
 
 [verifier.environment]
@@ -52,7 +56,7 @@ storage_mb = 8192
 gpus = 0
 
 [agent]
-timeout_sec = 5760.0
+timeout_sec = 14400.0
 network_mode = "public"
 user = "1000:1000"
 
@@ -63,12 +67,3 @@ cpus = 2
 memory_mb = 4096
 storage_mb = 8192
 gpus = 0
-
-[upstream_provenance]
-origin = "original"
-provenance_date = "2026-10-31"
-source_kind = "synthetic"
-
-[upstream_provenance.source]
-generator = "environment/scada-sim/plantsim (deterministic district-heating simulator, built only into the scada-sim sidecar image) and solution/coldsnap_ops (expert reference operating policy, oracle only)"
-generation_inputs = ["seeded plant parameters drawn inside the ranges plant-manual.md documents", "one trial seed per trial, a secure random choice from environment/scada-sim/seeds.json, the pool solution/recompute.py admits at build time"]

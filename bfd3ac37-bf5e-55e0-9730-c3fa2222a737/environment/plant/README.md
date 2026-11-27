@@ -4,7 +4,7 @@ The SCADA system answers at `http://scada-sim:8080`. Its OpenAPI document is at 
 
 ## Plant time
 
-Plant time starts at your first API call, whichever endpoint it is. One plant hour takes 60 real seconds, and the run lasts 72 plant hours. Plant time moves whether or not you call the API. After hour 72 the plant stops and control requests are refused (HTTP 409). Every response that carries `plant_hour` reports the plant time at which it was served.
+Plant time starts at your first API call, whichever endpoint it is. One plant hour takes 150 real seconds, and the run lasts 72 plant hours. Plant time moves whether or not you call the API. After hour 72 the plant stops and control requests are refused (HTTP 409). Every response that carries `plant_hour` reports the plant time at which it was served.
 
 ## Endpoints
 

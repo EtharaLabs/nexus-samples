@@ -71,17 +71,12 @@ RUN pip install --no-cache-dir --no-index --require-hashes --find-links tmp/whee
     && python3 -c "import importlib.metadata as m; assert m.version('harbor-rewardkit') == '0.2.4'" \
     && pip check \
     && rm -rf tmp/wheels tmp/rewardkit tmp/requirements.txt root/.cache \
-    && groupadd --gid 1000 verifier \
-    && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin verifier \
-    && mkdir -p /logs/verifier /workspace && chown 1000:1000 /logs/verifier /workspace
-# The grader and its modules, the compiled and judged criteria, the specification the
-# judge reads, and every engine tree the grader compares: the reference, the shipped
-# engine, and the twelve single-fix variants. The agent's container holds none of this.
-COPY grade.py reduce.py wardshape.py oracle.py test_output.py test.sh reward.toml reward-compiled.toml judge.toml SPEC.md /tests/
-COPY build /tests/build
-RUN chmod 0755 /tests/test.sh && chmod 0444 /tests/*.py /tests/*.toml /tests/SPEC.md
-ENV HOME=/home/verifier
-WORKDIR /workspace
-# The verifier runs as the unprivileged verifier user (task.toml [verifier] user = "1000:1000").
-USER 1000:1000
+    && mkdir -p logs/verifier
+# The grader and its modules, the judged criteria, the specification the judge reads,
+# and every engine tree the grader compares: the reference, the shipped engine, and the
+# twelve single-fix variants. The agent's container holds none of this.
+COPY grade.py reduce.py wardshape.py oracle.py test_output.py test.sh reward.toml judge.toml SPEC.md tests/
+COPY build tests/build
+RUN chmod 0755 tests/test.sh && chmod 0444 tests/*.py tests/*.toml tests/SPEC.md
+WORKDIR workspace
 CMD ["bash"]

@@ -3,8 +3,8 @@
 The sidecar's collect step already replayed the action log and scored O1-O4; it exported those
 scores with the seed's expected incident set. This file scores O5 by the README.md matching rule
 and runs no simulator. Exit 10 means the zero rule applies: the export is missing, the sidecar
-recorded no API call, or the incident report is missing. Any other failure exits non-zero; test.sh
-then keeps the reward at 0.
+recorded no API call, or the incident report is missing. Any other failure exits non-zero so that
+test.sh leaves no reward file.
 """
 
 from __future__ import annotations

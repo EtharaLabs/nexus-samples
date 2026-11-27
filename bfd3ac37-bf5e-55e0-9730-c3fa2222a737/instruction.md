@@ -1,6 +1,6 @@
 We run a small district-heating plant for a town. A cold snap is coming, and we want to get through it without breaking our customer contracts.
 
-You will run the plant through our SCADA system for 72 hours of plant time. One hour of plant time takes 1 real minute. The system's API is described in /app/plant/README.md. Our contract rules are in /app/plant/CONTRACT.md. The plant manual and the pump datasheet are in /app/plant/ too.
+You will run the plant through our SCADA system for 72 hours of plant time. One hour of plant time takes 2.5 real minutes. The system's API is described in /app/plant/README.md. Our contract rules are in /app/plant/CONTRACT.md. The plant manual and the pump datasheet are in /app/plant/ too.
 
 Plant time keeps moving whether you act or not. Plant time starts at your first API call, so read the documents before you make one. If you stop before hour 72, the plant keeps your last settings until the end. Hours 66 to 72 are the contract window: every contract rule must hold over those hours, and no setting can be changed during them.
 

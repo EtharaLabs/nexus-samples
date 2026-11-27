@@ -20,5 +20,5 @@ RUN groupadd --gid 1000 plantop && useradd --uid 1000 --gid 1000 --create-home p
 COPY --from=docs /build/plant /app/plant
 RUN chmod 0555 /app/plant
 WORKDIR /app
-USER 1000:1000
+USER root
 CMD ["/bin/bash"]

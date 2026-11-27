@@ -1,7 +1,3 @@
-*
-!client/ward-cli
-!docs
-!sample
 wardd/
 **/__pycache__
 **/*.pyc

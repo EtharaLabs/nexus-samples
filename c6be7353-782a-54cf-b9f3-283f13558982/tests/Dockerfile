@@ -61,7 +61,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY --from=wheels /build/wheels /tmp/wheels
 COPY --from=rewardkit /build/rewardkit /tmp/rewardkit
 COPY --from=codex --chown=0:0 /build/codex /build/codex-code-mode-host /usr/local/lib/codex/
-# Reward Kit finds this wrapper as `codex` (tests/codex-judge.sh); run as uid 1000 it runs Codex directly.
+# The judge runs as uid 1000: Reward Kit finds this wrapper as `codex` (tests/codex-judge.sh).
 COPY --chown=0:0 codex-judge.sh /usr/local/bin/codex
 COPY requirements.txt /tmp/
 # Reward Kit and the judge's packages go into the system Python; the engines need none.
@@ -70,19 +70,17 @@ RUN pip install --no-cache-dir --no-index --require-hashes --find-links /tmp/whe
     && python3 -c "import importlib.metadata as m; assert m.version('harbor-rewardkit') == '0.2.4'" \
     && pip check \
     && rm -rf /tmp/wheels /tmp/rewardkit /tmp/requirements.txt /root/.cache \
-    && groupadd --gid 1000 verifier \
-    && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin verifier \
-    && mkdir -p /workspace /logs/verifier && chown 1000:1000 /workspace /logs/verifier \
+    && mkdir -p /workspace /logs/verifier \
     && chmod 0755 /usr/local/bin/codex \
-    && ln -s /usr/local/lib/codex/codex-code-mode-host /usr/local/bin/codex-code-mode-host
-# The grader, its two shared modules, the compiled and judged criteria, the specification
-# the judge reads, and every engine tree the grader compares: the shipped engine, the
-# reference, and the seven single-fix variants. The agent's container holds none of this.
-COPY grade.py dbshape.py reduce.py test_output.py test.sh reward.toml reward-compiled.toml judge.toml DESIGN.md /tests/
+    && ln -s /usr/local/lib/codex/codex-code-mode-host /usr/local/bin/codex-code-mode-host \
+    && groupadd --gid 1000 judge \
+    && useradd --uid 1000 --gid 1000 --no-create-home --shell /usr/sbin/nologin judge
+# The grader, its two shared modules, the judged criteria, the specification the judge
+# reads, and every engine tree the grader compares: the shipped engine, the reference,
+# and the seven single-fix variants. The agent's container holds none of this.
+COPY grade.py dbshape.py reduce.py test_output.py test.sh reward.toml judge.toml DESIGN.md /tests/
 COPY build /build
 RUN chmod 0755 /tests/test.sh && chmod 0444 /tests/*.py /tests/*.toml /tests/DESIGN.md
-ENV PYTHONPATH=/tests HOME=/home/verifier
+ENV PYTHONPATH=/tests
 WORKDIR /workspace
-# The verifier runs as the unprivileged verifier user (task.toml [verifier] user = "1000:1000").
-USER 1000:1000
 CMD ["/bin/bash"]
