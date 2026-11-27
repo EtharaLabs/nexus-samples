@@ -1,6 +1,6 @@
 """One trial's session: the plant clock, the API operations, and the grader-only logs.
 
-Plant time starts at the first API call. In paced mode one plant hour takes 300 wall-clock seconds;
+Plant time starts at the first API call. In paced mode one plant hour takes 60 wall-clock seconds;
 in virtual mode (build-time seed admission, build proofs) a caller advances the clock itself. Every
 request is logged with the step at which it was served; every control request is logged with the
 step at which it was served and whether it was accepted, which is all the collect step needs to
