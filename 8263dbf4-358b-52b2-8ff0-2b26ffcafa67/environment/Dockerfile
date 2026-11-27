@@ -18,7 +18,6 @@ RUN groupadd --gid 1000 agent \
     && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin agent
 COPY --from=build --chown=1000:1000 /stage/app /app
 WORKDIR /app
-# Keep root as the image default: a non-root final USER triggers an Oracle
-# startup hang. The agent still runs unprivileged via [agent].user in task.toml.
-USER root
+# The image runs as the unprivileged agent user, the same user as [agent].user in task.toml.
+USER 1000:1000
 CMD ["sleep", "infinity"]

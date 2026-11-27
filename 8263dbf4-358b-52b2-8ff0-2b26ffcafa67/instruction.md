@@ -177,5 +177,5 @@ configuration and real traces differ.
 ## Constraints
 
 One self-contained executable at `/app/stream`, Python standard library only, no
-network, no subprocess. You have 3600 seconds. Do not use online solutions or
+network, no subprocess. Do not use online solutions or
 task-specific hints.
