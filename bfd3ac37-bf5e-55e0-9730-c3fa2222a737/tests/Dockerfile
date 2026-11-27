@@ -31,10 +31,36 @@ RUN printf '%s\n' 'uv_build==0.10.12 --hash=sha256:7ab118c31728f7e5192781e58eb7b
     && pip wheel --no-cache-dir --no-deps --no-build-isolation -w /build/rewardkit "${src}" \
     && test -f "/build/rewardkit/harbor_rewardkit-${REWARDKIT_VERSION}-py3-none-any.whl"
 
+FROM --platform=$BUILDPLATFORM python:3.13-slim-bookworm@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530 AS codex
+ARG TARGETOS
+ARG TARGETARCH
+ARG CODEX_VERSION=0.164.0
+ARG CODEX_SHA256_ARM64=29a507a2a3fd8f6cd94b96b762d281d299d15d7902dee6132d314b78cf9108eb
+ARG CODEX_SHA256_AMD64=90dd0b03b28afcb7fa733a4f73b413db2916a47347efd43fb669cc1c774ee8e4
+ARG CODEX_HOST_SHA256_ARM64=0e0bdde24d5b31b05519693635baa9c4f2dc4fe7eee31c67b92155f190dd32d2
+ARG CODEX_HOST_SHA256_AMD64=feade7026436baa4e82e898050c7ef82a8adbd98163dc504771275b5ef224f2f
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+WORKDIR /build
+RUN case "$TARGETARCH" in \
+      arm64) triple=aarch64-unknown-linux-musl; sum="$CODEX_SHA256_ARM64"; hsum="$CODEX_HOST_SHA256_ARM64" ;; \
+      amd64) triple=x86_64-unknown-linux-musl; sum="$CODEX_SHA256_AMD64"; hsum="$CODEX_HOST_SHA256_AMD64" ;; \
+      *) echo "unsupported arch $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && python3 -c "import sys,urllib.request; urllib.request.urlretrieve(sys.argv[1], 'codex.tar.gz')" \
+         "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/codex-${triple}.tar.gz" \
+    && echo "${sum}  codex.tar.gz" | sha256sum -c - \
+    && tar -xzf codex.tar.gz && mv "codex-${triple}" codex && chmod 0755 codex \
+    && python3 -c "import sys,urllib.request; urllib.request.urlretrieve(sys.argv[1], 'host.tar.gz')" \
+         "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/codex-code-mode-host-${triple}.tar.gz" \
+    && echo "${hsum}  host.tar.gz" | sha256sum -c - \
+    && tar -xzf host.tar.gz && mv "codex-code-mode-host-${triple}" codex-code-mode-host && chmod 0755 codex-code-mode-host
+
 FROM python:3.13-slim-bookworm@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY --from=wheels /build/wheels /tmp/wheels
 COPY --from=rewardkit /build/rewardkit /tmp/rewardkit
+COPY --from=codex --chown=0:0 /build/codex /usr/local/bin/codex
+COPY --from=codex --chown=0:0 /build/codex-code-mode-host /usr/local/bin/codex-code-mode-host
 COPY requirements.txt /tmp/
 # The grader's packages go into the system Python. The simulator is standard library only.
 RUN pip install --no-cache-dir --no-index --require-hashes --find-links /tmp/wheels -r /tmp/requirements.txt \
@@ -45,7 +71,7 @@ RUN pip install --no-cache-dir --no-index --require-hashes --find-links /tmp/whe
     && groupadd --gid 2000 grader && useradd --uid 2000 --gid 2000 --create-home grader \
     && mkdir -p /workspace /logs/verifier && chown 2000:2000 /workspace /logs/verifier
 # No simulator here: the scada-sim collect step replays and scores O1-O4; grade.py reads its export.
-COPY test.sh reward.toml test_output.py grade.py cheat-checks.json /tests/
+COPY test.sh reward.toml reward-compiled.toml judge.toml test_output.py grade.py cheat-checks.json /tests/
 RUN chmod 0755 /tests/test.sh && chmod 0444 /tests/*.py /tests/*.toml /tests/*.json
 ENV PYTHONPATH=/tests PYTHONDONTWRITEBYTECODE=1 HOME=/home/grader
 WORKDIR /workspace

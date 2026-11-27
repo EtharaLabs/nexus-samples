@@ -25,12 +25,12 @@ null_floor = 0.0
 compilation_floor = 0.90
 discrimination_weight = 1.0
 expert_time_estimate_hours = 10.0
-reward_reading = "The reward is binary: 1 only when the Reward Kit score, the all-pass of the compiled items O1-O5 (tests/reward.toml), is exactly 1.0, that is when every compiled item passes, otherwise 0. The mean reward is the pass rate."
+reward_reading = "The reward is binary: 1 only when the Reward Kit score, the all-pass of the compiled items O1-O5 (tests/reward-compiled.toml; the judge in tests/reward.toml carries weight 0.0), is exactly 1.0, that is when every compiled item passes, otherwise 0. The mean reward is the pass rate."
 
 [verifier]
 timeout_sec = 3000.0
 network_mode = "allowlist"
-allowed_hosts = ["host.docker.internal"]
+allowed_hosts = ["api.openai.com", "api.anthropic.com", "host.docker.internal"]
 environment_mode = "separate"
 user = "2000:2000"
 
@@ -44,7 +44,7 @@ LITELLM_LOCAL_MODEL_COST_MAP = "True"
 
 [verifier.environment]
 network_mode = "allowlist"
-allowed_hosts = ["host.docker.internal"]
+allowed_hosts = ["api.openai.com", "api.anthropic.com", "host.docker.internal"]
 build_timeout_sec = 1200.0
 cpus = 2
 memory_mb = 4096

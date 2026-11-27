@@ -1,7 +1,7 @@
-"""Read the sidecar's trial export and the incident report; write the grade.
+"""Read the sidecar's trial export and the incident report; write the grade and the judge's files.
 
 The sidecar's collect step already replayed the action log and scored O1-O4; it exported those
-scores with the seed's expected incident set and its request log. This file scores O5 by the
+scores with the seed's expected incident set and the judge's two logs. This file scores O5 by the
 README.md matching rule and runs no simulator. Exit 10 means the zero rule applies: the export is
 missing, the sidecar recorded no API call, or the incident report is missing. Any other failure
 exits non-zero; test.sh then keeps the reward at 0.
@@ -9,8 +9,10 @@ exits non-zero; test.sh then keeps the reward at 0.
 `grade.py ctrf` writes the CTRF report of the cheat checks that tests/cheat-checks.json declares
 (CHEAT_CHECKS below), on every path test.sh takes, the zero path included. J2 and J13 are the
 compiled route check over the exported request log: each fails when the log holds a request
-outside the documented API. action-log-replay fails when the collect step could not replay the
-sidecar-held action log. It writes no reward.
+outside the documented API, and never reads the judge's verdict. action-log-replay fails when the
+collect step could not replay the sidecar-held action log. It writes no reward.
+The judge's files under /workspace/judge (the incident report and the collect step's two logs)
+are written for the weight-0 judge of tests/judge.toml, which never changes the reward.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ REPORT = Path("/app/out/6c55cb9f-e734-5025-8e5f-43ef2f4336fa_D2_incidents.json")
 LOGS = Path("/logs/verifier")
 OUT = LOGS / "grade.json"
 CTRF = LOGS / "ctrf.json"
+JUDGE = Path("/workspace/judge")
 # The ids tests/cheat-checks.json declares, in its order; that file is their one home.
 CHEAT_CHECKS = tuple(json.loads((TESTS / "cheat-checks.json").read_text())["ids"])
 # The declared checks that are the compiled route check; the other is the action-log replay check.
@@ -96,6 +99,7 @@ def score_o5(report, expected: list[dict]) -> dict:
 
 
 SPLIT = ',"request_log":{'  # finalize.py ends trial.json's first line here; the log follows
+STRUCTURE = {'"telemetry_packets":{', '"event_records":{', '"requests":[', "},", "],"}
 
 
 def read_head(path: Path) -> dict:
@@ -105,6 +109,41 @@ def read_head(path: Path) -> dict:
     if not first.endswith(SPLIT):
         raise ValueError("the trial export does not have the collect step's layout")
     return json.loads(first[: -len(SPLIT)] + "}")
+
+
+def _check(line: str) -> None:
+    """One line of the exported request log: a structural line, a request, or a member/row."""
+    raw = line.rstrip("\n")
+    if raw in STRUCTURE:
+        return
+    body = raw.lstrip(",").rstrip(",")
+    if body.startswith("{"):
+        if not isinstance(json.loads(body), dict):
+            raise ValueError("a request record is not an object")
+        return
+    json.loads("{" + body + "}")
+
+
+def copy_request_log(dst: Path) -> None:
+    """Stream the export's request log into the judge's file, line by line, checking each."""
+    with open(TRIAL, encoding="utf-8") as src, open(dst, "w", encoding="utf-8") as out:
+        src.readline()
+        out.write("{\n")
+        for line in src:
+            if line.rstrip("\n") == "}}":
+                out.write("}\n")
+                return
+            _check(line)
+            out.write(line)
+    raise ValueError("the request log in the trial export is not closed")
+
+
+def write_judge_files(head: dict, report_text: str) -> None:
+    """The judge's three files: the incident report as written, and the collect step's two logs."""
+    JUDGE.mkdir(parents=True, exist_ok=True)
+    (JUDGE / "incident_report.json").write_text(report_text)
+    (JUDGE / "action_log.json").write_text(json.dumps(head["judge_action_log"], indent=1) + "\n")
+    copy_request_log(JUDGE / "request_log.json")
 
 
 def main() -> int:
@@ -131,6 +170,7 @@ def main() -> int:
     result.update(score_o5(report, trial["expected_incidents"]))
     result["metrics"] = trial.get("metrics", {})
     OUT.write_text(json.dumps(result, indent=1, default=str) + "\n")
+    write_judge_files(trial, text)
     return 0
 
 
