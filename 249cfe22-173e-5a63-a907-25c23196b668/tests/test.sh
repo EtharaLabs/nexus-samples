@@ -5,11 +5,14 @@
 # FAIL-CLOSED: /logs/verifier/reward.txt starts at 0 and becomes 1 only when Reward Kit's reward is
 # 1.0. A missing or invalid export, a missing API call, a missing incident report, or any grader or
 # Reward Kit failure writes 0 and exits non-zero. rewardkit.json holds Reward Kit's own scores.
+# On every exit, the zero path included, grade.py writes the CTRF report of the cheat checks that
+# tests/cheat-checks.json declares to /logs/verifier/ctrf.json; it never writes a reward.
 set -uo pipefail
 logs=/logs/verifier
 rk=$logs/rewardkit.json
 mkdir -p "$logs"
-rm -f /logs/verifier/reward.txt "$logs/reward.json" "$rk" "$logs/reward-details.json" "$logs/grade.json"
+rm -f /logs/verifier/reward.txt "$logs/reward.json" "$rk" "$logs/reward-details.json" "$logs/grade.json" "$logs/ctrf.json"
+trap 'python3 /tests/grade.py ctrf >>"$logs/grade.log" 2>&1' EXIT
 echo 0 >/logs/verifier/reward.txt
 
 fail() {

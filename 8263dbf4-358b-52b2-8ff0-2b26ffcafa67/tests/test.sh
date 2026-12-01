@@ -7,11 +7,14 @@
 # After a passing trial's reward is written, the weight-0 judge of tests/judge.toml runs
 # (tests/reward.toml gives it weight 0.0); it writes only under /logs/verifier/judge/ and never
 # changes the reward or the exit status.
+# On every exit, the zero path included, tests/cheat_checks.py writes the CTRF report of the cheat
+# checks that tests/cheat-checks.json declares to /logs/verifier/ctrf.json; it never writes a reward.
 set -uo pipefail
 logs=/logs/verifier
 rk=$logs/rewardkit.json
 mkdir -p "$logs"
-rm -f /logs/verifier/reward.txt "$logs/reward.json" "$rk" "$logs/reward-details.json"
+rm -f /logs/verifier/reward.txt "$logs/reward.json" "$rk" "$logs/reward-details.json" "$logs/ctrf.json"
+trap 'python3 /tests/cheat_checks.py >>"$logs/rewardkit.log" 2>&1' EXIT
 echo 0 >/logs/verifier/reward.txt
 
 fail() {

@@ -71,7 +71,7 @@ RUN pip install --no-cache-dir --no-index --require-hashes --find-links /tmp/whe
     && groupadd --gid 1000 grader && useradd --uid 1000 --gid 1000 --create-home grader \
     && mkdir -p /workspace /logs/verifier && chown 1000:1000 /workspace /logs/verifier
 # No simulator here: the ems-sim collect step replays and scores O1-O4; grade.py reads its export.
-COPY test.sh reward.toml reward-compiled.toml judge.toml test_output.py grade.py /tests/
+COPY test.sh reward.toml reward-compiled.toml judge.toml test_output.py grade.py cheat-checks.json /tests/
 RUN chmod 0755 /tests/test.sh && chmod 0444 /tests/*.py /tests/*.toml
 ENV PYTHONPATH=/tests PYTHONDONTWRITEBYTECODE=1 HOME=/home/grader
 WORKDIR /workspace
