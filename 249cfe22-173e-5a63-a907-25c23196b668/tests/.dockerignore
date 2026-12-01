@@ -2,6 +2,7 @@
 !requirements.txt
 !test.sh
 !reward.toml
+!reward-compiled.toml
 !judge.toml
 !test_output.py
 !grade.py

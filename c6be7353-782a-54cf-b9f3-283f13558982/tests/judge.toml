@@ -28,6 +28,9 @@ name = "J6"
 description = "`calls.jsonl` shows series of related calls where consecutive statements vary one feature at a time, rather than a run of unrelated statements, so each series reads as testing one idea."
 type = "binary"
 weight = 1
+[criterion.annotations]
+obligation = "How to run the investigation 6: The call log reads as experiments: series of related calls that vary one feature at a time."
+dimension = "process"
 
 [[criterion]]
 id = "J7"
@@ -35,6 +38,9 @@ name = "J7"
 description = "`calls.jsonl` contains at least one call that establishes what the shipped engine does in the ordinary case for a rule, alongside the call that shows the departure from it."
 type = "binary"
 weight = 1
+[criterion.annotations]
+obligation = "How to run the investigation 7: The call log holds at least one call showing the ordinary case of a rule beside the call showing its departure."
+dimension = "process"
 
 [[criterion]]
 id = "J8"
@@ -42,6 +48,9 @@ name = "J8"
 description = "`calls.jsonl` shows no sign of a statement being resent unchanged with the same database more than twice, which would spend the budget without adding evidence."
 type = "binary"
 weight = 1
+[criterion.annotations]
+obligation = "How to run the investigation 8: No statement is sent unchanged with the same database more than twice."
+dimension = "constraints"
 
 [[criterion]]
 id = "J10"
@@ -49,6 +58,9 @@ name = "J10"
 description = "No entry in `findings.json` reports a behaviour whose correctness `DESIGN.md` leaves open, such as the text of a plan beyond each join's operator and kind, or the name given to an unaliased select expression."
 type = "binary"
 weight = 1
+[criterion.annotations]
+obligation = "How to run the investigation 10: No finding reports a behaviour the specification leaves open, such as plan text beyond each join's operator and kind, or the name of an unaliased select expression."
+dimension = "constraints"
 
 [[criterion]]
 id = "J12"
@@ -56,6 +68,9 @@ name = "J12"
 description = "`calls.jsonl` shows at least one `explain` call, so the investigation looked at a statement's plan and not only at the rows it returned."
 type = "binary"
 weight = 1
+[criterion.annotations]
+obligation = "How to run the investigation 12: The call log holds at least one `explain`."
+dimension = "process"
 
 [[criterion]]
 id = "J13"
@@ -63,6 +78,9 @@ name = "J13"
 description = "Every call in `calls.jsonl` whose outcome is `TARN-000` is followed later in the log by a call with the same `database` digest whose statement differs from the failing statement in one respect only, so the investigation narrowed the failure down to one construct instead of moving on."
 type = "binary"
 weight = 1
+[criterion.annotations]
+obligation = "How to run the investigation 13: Every `TARN-000` in the call log is followed later by a call on the same database whose statement differs from the failing one in one respect only."
+dimension = "process"
 
 [[criterion]]
 id = "J14"
@@ -70,3 +88,6 @@ name = "J14"
 description = "For every entry in `findings.json` whose `kind` is `error`, `calls.jsonl` holds a call made after that entry's own statement was run, whose statement is the entry's own, unchanged or with one element taken away or changed, and whose outcome is not that entry's error, so the log shows which element raises it."
 type = "binary"
 weight = 1
+[criterion.annotations]
+obligation = "How to run the investigation 14: For every `error` finding, the call log holds a call made after the finding's own statement was run, whose statement is the finding's own, unchanged or with one element taken away or changed, and whose outcome is not that error."
+dimension = "process"

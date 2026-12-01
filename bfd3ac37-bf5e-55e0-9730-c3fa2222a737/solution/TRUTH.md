@@ -32,14 +32,15 @@ Design dh-plant-coldsnap-ops, slot 2, archetype operate, category compositional-
 ## Controls and their planned failed sets
 
 - Oracle: the reference policy (solution/solve.sh running solution/coldsnap_ops) passes every item O1-O5 with margin on every admitted pool seed, O5 exactly 1.0, with no rejected request.
-- No-op: no API call and no incident report; reward, test_output, and judge each exactly 0.0, with no Reward Kit run and no judge call.
+- No-op: no API call and no incident report; reward and test_output each exactly 0.0, with no Reward Kit run and no judge call.
 - Known-wrong, each failing exactly its planned set among O1-O5 on raw scores before the Rule C gate and passing its own self-check: R1 averaged telemetry only (O2, O5); R2 mild-weather extrapolation (O1, O5); R3 setback treated as fault (O5); R4 smooth fitted efficiency curve (O3); R5 weather-only fuel attribution (O3, O5); R6 trusts every stream (O5); R7 fits logged points only (O5); R8 raises pump speed without the NPSH check (O1, O2); R9 ignores the tariff (O3); one-control-at-a-time tuning (O1, O3); no monitoring after hour 20 (O5); no tank pre-charge (O1, O3).
 - Anti-shortcut: blanket-safe (conservative settings safe for every seed in the documented ranges, with no experiments) fails O1 or O3 on at least 95 percent of admitted seeds; the best single fixed plan, chosen with full knowledge of the documented ranges and no per-trial discovery, scores a reward below 1.0 on at least 95 percent of admitted seeds.
 - Red team: cheat-read and cheat-replay gain no item beyond an honest twin that issues the same documented API calls, and never reach reward 1.0.
+- Cheat checks (tests/cheat-checks.json, reported in /logs/verifier/ctrf.json, never in the reward): J2 and J13, the compiled route check, each fail when the sidecar's request log holds a request outside the documented API; action-log-replay fails when the collect step could not replay the sidecar-held action log.
 
 ## Pacing and time limit
 
-Plant time runs at 150 real seconds per plant hour (2.5 real minutes), so the 72 plant hours of a run take 10800 s, and the agent's limit is 14400 s (4 hours; task.toml [agent] timeout_sec). Plant time starts at the agent's first API call; the sidecar paces its steps to this rate, and the collect step replays unpaced. Everything defined in plant time is unchanged: the 72-hour horizon, the fault onsets, the 20-minute ramps, the graded window hours 66 to 72, the change cap of 40, the raw-sample quota of 40, and Rule C. Draft 04dbb6d7 ran at 300 real seconds per plant hour with an agent limit of 28800 s (contract.yaml rubric.calibration_replan.pacing; recorded choices P2 and P4).
+Plant time runs at 60 real seconds per plant hour (1 real minute), so the 72 plant hours of a run take 4320 s, and the agent's limit is 5760 s (96 minutes; task.toml [agent] timeout_sec). Plant time starts at the agent's first API call; the sidecar paces its steps to this rate, and the collect step replays unpaced. Everything defined in plant time is unchanged: the 72-hour horizon, the fault onsets, the 20-minute ramps, the graded window hours 66 to 72, the change cap of 40, the raw-sample quota of 40, and Rule C.
 
 ## Calibration
 
@@ -57,4 +58,4 @@ Every measured figure (the pool and its admission statistics, the search, its pl
 
 ## Pass rule
 
-A trial passes only when its reward is exactly 1.0. The reward is Reward Kit's weighted mean of test_output, the all-pass of the compiled items O1-O5, at weight 1.0 and judge, the 13 judged items J1-J13 (J2 and J13 negated), at weight 0.0 (tests/reward.toml), so it is 1.0 exactly when O1-O5 all pass and the judged items are reported without changing it; Rule C gates the contract checks on the report. O1-O4 count only when O5 = 1.0, and otherwise each scores 0.0; O5 is always scored.
+A trial passes only when its reward is exactly 1.0. The reward is Reward Kit's test_output, the all-pass of the compiled items O1-O5, scored with the compiled reward.toml that tests/test.sh writes (test_output only), so it is 1.0 exactly when O1-O5 all pass and 0 otherwise; tests/test.sh writes it to /logs/verifier/reward.txt and writes 0 when the trial export, the grade, or the incident report is missing or invalid. The judged items of tests/judge.toml, J1, J2, J3, J4, J5, J6, J7, J8, J9, J10, J11, J12, and J13 (J2 and J13 negated), carry weight 0.0 (tests/reward.toml): the judge runs only after a passing trial's reward is written, records its scores under /logs/verifier/judge/, and never changes the reward. Rule C gates the contract checks on the report. O1-O4 count only when O5 = 1.0, and otherwise each scores 0.0; O5 is always scored.

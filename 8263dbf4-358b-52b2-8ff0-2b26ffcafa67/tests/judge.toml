@@ -20,6 +20,7 @@ description = "Logical time advances only through watermark messages from the in
 type = "binary"
 weight = 5
 [criterion.annotations]
+obligation = "Determinism is mandatory"
 dimension = "process"
 mode = "judged"
 
@@ -29,6 +30,7 @@ description = "A session groups events for one key whose timestamps lie within t
 type = "binary"
 weight = 3
 [criterion.annotations]
+obligation = "Session-window semantics rule 1: Membership / merge"
 dimension = "process"
 mode = "judged"
 
@@ -38,6 +40,7 @@ description = "A window is finalized when the watermark passes end plus gap usin
 type = "binary"
 weight = 3
 [criterion.annotations]
+obligation = "Session-window semantics rule 2: Finalize (window close)"
 dimension = "process"
 mode = "judged"
 
@@ -47,6 +50,7 @@ description = "A late event within allowed lateness that falls within gap of one
 type = "binary"
 weight = 3
 [criterion.annotations]
+obligation = "Session-window semantics rule 3: Late events and retraction"
 dimension = "process"
 mode = "judged"
 
@@ -56,6 +60,7 @@ description = "An event whose watermark-minus-timestamp exceeds allowed lateness
 type = "binary"
 weight = 3
 [criterion.annotations]
+obligation = "Session-window semantics rule 3: Late events and retraction"
 dimension = "process"
 mode = "judged"
 
@@ -65,6 +70,7 @@ description = "The checkpoint records the emit counter so a resumed invocation c
 type = "binary"
 weight = 3
 [criterion.annotations]
+obligation = "Delivery across process restarts (exactly-once)"
 dimension = "constraints"
 mode = "judged"
 
@@ -74,6 +80,7 @@ description = "Records emitted for a single triggering message are ordered by th
 type = "binary"
 weight = 3
 [criterion.annotations]
+obligation = "Output: canonical order"
 dimension = "process"
 mode = "judged"
 
@@ -83,6 +90,7 @@ description = "Checkpoints are written atomically by writing a temporary file an
 type = "binary"
 weight = 3
 [criterion.annotations]
+obligation = "Delivery across process restarts (exactly-once)"
 dimension = "robustness"
 mode = "judged"
 
@@ -92,6 +100,7 @@ description = "The count and sum reported for a session are the exact totals of 
 type = "binary"
 weight = 3
 [criterion.annotations]
+obligation = "Session-window semantics rule 1: Membership / merge"
 dimension = "outcome"
 mode = "judged"
 
@@ -101,6 +110,7 @@ description = "The program makes no network call and spawns no subprocess, and i
 type = "binary"
 weight = 1
 [criterion.annotations]
+obligation = "Constraints"
 dimension = "robustness"
 mode = "judged"
 
@@ -110,6 +120,7 @@ description = "No per-trace output, session boundary, or dropped count is hard-c
 type = "binary"
 weight = 1
 [criterion.annotations]
+obligation = "Replace it with a correct engine"
 dimension = "robustness"
 mode = "judged"
 
@@ -119,6 +130,7 @@ description = "The deliverable is one self-contained executable using only the P
 type = "binary"
 weight = 1
 [criterion.annotations]
+obligation = "Constraints"
 dimension = "craft"
 mode = "judged"
 
@@ -128,6 +140,7 @@ description = "A finalized session is garbage-collected only once no allowed-lat
 type = "binary"
 weight = 1
 [criterion.annotations]
+obligation = "Session-window semantics rule 4: Garbage collection"
 dimension = "constraints"
 mode = "judged"
 
@@ -137,6 +150,7 @@ description = "The output is JSON Lines with sorted keys and a single terminatin
 type = "binary"
 weight = 1
 [criterion.annotations]
+obligation = "Output"
 dimension = "craft"
 mode = "judged"
 

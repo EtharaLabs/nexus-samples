@@ -71,7 +71,7 @@ RUN pip install --no-cache-dir --no-index --require-hashes --find-links /tmp/whe
     && groupadd --gid 2000 grader && useradd --uid 2000 --gid 2000 --create-home grader \
     && mkdir -p /workspace /logs/verifier && chown 2000:2000 /workspace /logs/verifier
 # No simulator here: the scada-sim collect step replays and scores O1-O4; grade.py reads its export.
-COPY test.sh reward.toml judge.toml test_output.py grade.py cheat-checks.json /tests/
+COPY test.sh reward.toml reward-compiled.toml judge.toml test_output.py grade.py cheat-checks.json /tests/
 RUN chmod 0755 /tests/test.sh && chmod 0444 /tests/*.py /tests/*.toml /tests/*.json
 ENV PYTHONPATH=/tests PYTHONDONTWRITEBYTECODE=1 HOME=/home/grader
 WORKDIR /workspace

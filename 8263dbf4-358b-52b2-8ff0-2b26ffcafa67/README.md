@@ -29,23 +29,24 @@ Base image `python:3.13-slim-bookworm` (digest-pinned, multi-stage, non-root
 
 ## Verifier
 
-Separate verifier image (`tests/Dockerfile`) preinstalling
-`harbor-rewardkit==0.2.3`, baking `config_1`, and baking the pinned `codex`
-binary (v0.164.0) the judge needs. `tests/test_output.py` embeds the reference
-engine **verbatim** from `solution/reference.py` and runs it in-process to
-produce the expected output; the agent's `/app/stream` is run as a subprocess
-and compared byte for byte, clean and across chunked `--resume`/`--final`
-restarts (each resume handed only the unconsumed suffix, in an isolated+deleted
-temp dir), over seeded traces and two field configs (the second via `KVD_HOME`).
+Separate verifier image (`tests/Dockerfile`, running as the unprivileged user
+`1000:1000`) preinstalling `harbor-rewardkit==0.2.3`, baking `config_1`, and
+baking the pinned `codex` binary (v0.164.0) the judge needs.
+`tests/test_output.py` reads the expected output of each seeded trace and field
+config from `tests/expected/*.json`, computed once from the reference engine;
+the agent's `/app/stream` is run as a subprocess and compared byte for byte,
+clean and across chunked `--resume`/`--final` restarts (each resume handed only
+the unconsumed suffix, in an isolated+deleted temp dir), over seeded traces and
+two field configs (the second via `KVD_HOME`).
 `tests/judge.toml` adds 14 reference-grounded judged criteria scored by a codex
-`AgentJudge` (`judge = "codex"`, model `openai/gpt-6.1-sol`); the verifier
-allowlists `chatgpt.com`/`auth.openai.com` and authenticates with
-`CODEX_AUTH_JSON` + `REWARDKIT_FORCE_SUBSCRIPTION=1`. Reward is binary
-(`reward_type = "binary"`): `test_output` requires all 17 compiled criteria to
-pass (`[scoring.test_output] aggregation = "all-pass"`), and the composite reward
-equals `test_output` because the root `weighted-mean` carries `judge` at weight
-`0.0`. The 14 codex-judged criteria still run and are recorded in
-`reward-details.json` for review but never gate.
+`AgentJudge` (`judge = "codex"`, model `openai/gpt-6.1-sol`); the runner passes
+its credentials at run time. Reward is binary (`reward_type = "binary"`):
+`tests/test.sh` scores the 17 compiled criteria with `tests/reward-compiled.toml`
+(`test_output` only, `aggregation = "all-pass"`) and writes the result to
+`/logs/verifier/reward.txt`. Only after a passing trial's reward is written does
+it run the judge (`tests/reward.toml` carries `judge` at weight `0.0`), bounded to
+600 s, recording its scores under `/logs/verifier/judge/`; the judge never
+changes the reward.
 
 ### Compiled criteria (tests/test_output.py)
 
@@ -56,6 +57,8 @@ equals `test_output` because the root `weighted-mean` carries `judge` at weight
 | C3,C6,C7,C9 | outcome/coverage | 3 | dropped-late count, RETRACT records, FINAL records, session boundaries |
 | C4,C5,C8,C10 | robustness/outcome | 3 | atomic checkpoint, config_2 clean, double-crash, config_2 crash |
 | C11–C15 | craft/constraints | 1 | sorted-key JSON, contiguous emit ids, determinism, crash-before-checkpoint, single EOF |
+| C16 | — | 1 | stdout prints `ACK <seq>` for each event, in trace order |
+| C17 | — | 1 | `stream run` with missing arguments exits 2 |
 
 ### Discrimination (author-side reward harness over the generated criteria)
 
@@ -99,8 +102,10 @@ stream-session-window-exactly-once/
 └── tests/
     ├── Dockerfile           # + pinned codex binary for the AgentJudge
     ├── test.sh
-    ├── reward.toml
+    ├── reward-compiled.toml # the reward: compiled criteria only, all-pass
+    ├── reward.toml          # the same with the judge at weight 0 (judge step only)
     ├── test_output.py       # compiled criteria [generated]
+    ├── expected/            # stored expected outputs, one JSON per trace and config
     └── judge.toml           # judged criteria (codex AgentJudge) [generated]
 ```
 
@@ -109,8 +114,8 @@ stream-session-window-exactly-once/
 > `[generated]` (`solve.sh`, `TRUTH.md`, `tests/test_output.py`,
 > `tests/judge.toml`) are therefore **hand-maintained** here: any change to the
 > reference engine or criteria must be edited directly in those files and kept
-> in sync (in particular, the reference source embedded verbatim as `_REF_SRC`
-> in `tests/test_output.py` must match `solution/reference.py` byte-for-byte).
+> in sync (in particular, the stored expected outputs in `tests/expected/` must
+> be regenerated from `solution/reference.py` whenever the reference changes).
 
 ## Running
 

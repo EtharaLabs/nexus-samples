@@ -4,7 +4,7 @@ The energy management system (EMS) answers at `http://ems-sim:8080`. Its OpenAPI
 
 ## Grid time
 
-Grid time starts at your first API call, whichever endpoint it is. One grid hour takes 300 real seconds, and the run lasts 72 grid hours. Grid time moves whether or not you call the API. After hour 72 the run stops and control requests are refused (HTTP 409). Every response that carries `plant_hour` reports the grid time at which it was served. Plant hour h falls at clock hour h mod 24.
+Grid time starts at your first API call, whichever endpoint it is. One grid hour takes 60 real seconds, and the run lasts 72 grid hours. Grid time moves whether or not you call the API. After hour 72 the run stops and control requests are refused (HTTP 409). Every response that carries `plant_hour` reports the grid time at which it was served. Plant hour h falls at clock hour h mod 24.
 
 ## Endpoints
 

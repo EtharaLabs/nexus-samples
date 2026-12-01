@@ -42,9 +42,12 @@ COPY --from=codex /build/codex-code-mode-host /usr/local/bin/codex-code-mode-hos
 ENV PATH="/opt/venv/bin:${PATH}"
 RUN groupadd --gid 1000 verifier \
     && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin verifier \
-    && install -d -m 0755 /logs /logs/verifier /app/data \
+    && install -d -m 0755 /logs /app/data \
+    && install -d -m 0755 -o 1000 -g 1000 /logs/verifier \
     && printf '{"session_gap_ms": 30, "allowed_lateness_ms": 60, "checkpoint_interval": 7}\n' > /app/data/config.json
 COPY --chown=0:0 . /tests
 WORKDIR /tests
-USER 0:0
+ENV HOME=/home/verifier
+# The verifier runs as the unprivileged verifier user (task.toml [verifier] user = "1000:1000").
+USER 1000:1000
 CMD ["/bin/bash", "/tests/test.sh"]

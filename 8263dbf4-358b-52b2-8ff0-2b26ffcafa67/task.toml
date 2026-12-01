@@ -14,7 +14,7 @@ category = "Software"
 subcategory = "StatefulStreaming"
 tags = ["stateful-streaming", "exactly-once", "session-windows", "crash-recovery", "python"]
 null_floor = 0.0
-discrimination_weight = 0.5
+discrimination_weight = 1.0
 platforms = ["linux/amd64", "linux/arm64"]
 
 [verifier]
@@ -22,13 +22,9 @@ timeout_sec = 2400.0
 network_mode = "allowlist"
 allowed_hosts = ["api.openai.com", "api.anthropic.com", "host.docker.internal"]
 environment_mode = "separate"
-user = "0"
+user = "1000:1000"
 
 [verifier.env]
-ANTHROPIC_API_BASE = "${ANTHROPIC_API_BASE:-https://api.anthropic.com}"
-ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY:-}"
-OPENAI_API_KEY = "${OPENAI_API_KEY:-}"
-OPENAI_BASE_URL = "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
 LITELLM_LOCAL_MODEL_COST_MAP = "True"
 
 [verifier.environment]
@@ -52,3 +48,20 @@ cpus = 1
 memory_mb = 2048
 storage_mb = 4096
 gpus = 0
+
+[upstream_provenance]
+origin = "original"
+provenance_date = "2026-10-29"
+source_kind = "synthetic"
+
+[upstream_provenance.source]
+generator = "FORGE author (this run), synthetic in-bundle generation"
+generation_inputs = [
+    "solution/grounding.yaml",
+    "reference solution/reference.py (linear-scan session engine)",
+    "independent cross-check solution/reference_alt.py (bisect interval-index engine, byte-identical across 20 seeds incl crash/resume)",
+    "buggy starter environment/stream.py",
+    "config_1 environment/data/config.json (session_gap_ms 30, allowed_lateness_ms 60, checkpoint_interval 7)",
+    "config_2 embedded in tests/test_output.py (50/100/5)",
+    "bundle 8263dbf4-358b-52b2-8ff0-2b26ffcafa67 canonical_bundle_hash 29685e11f3cb5acc3b952c50f1e1a915730b291f90844c3a505b658935e00121",
+]
