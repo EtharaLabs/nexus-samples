@@ -21,6 +21,7 @@ from rewardkit import criterion
 STREAM = "/app/stream"
 PRIMARY = 0
 RETRACT_SEED = 3
+GC_BOUNDARY_SEED = 243
 BRIDGE_SEED = 5
 CRASH2 = 101
 CRASH4 = 102
@@ -212,9 +213,12 @@ def c5_clean_config2(workspace: Path) -> bool:
 
 @criterion
 def c6_retract_records(workspace: Path) -> bool:
-    tr = _write_trace(RETRACT_SEED)
-    got, _, _ = _clean(tr, _env(CFG1))
-    return _records(got, "RETRACT") == _records(_reference_bytes(tr, CFG1), "RETRACT")
+    for seed in (RETRACT_SEED, GC_BOUNDARY_SEED):
+        tr = _write_trace(seed)
+        got, _, _ = _clean(tr, _env(CFG1))
+        if _records(got, "RETRACT") != _records(_reference_bytes(tr, CFG1), "RETRACT"):
+            return False
+    return True
 
 
 @criterion
