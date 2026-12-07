@@ -2,7 +2,7 @@
 
 `docs/DESIGN.md` is the engine's specification. It defines every value and comparison, the collation rules, the three-valued logic including the `IN` and `NOT IN` table, the ordering, the precondition of every optimizer rule, the physical operator choice, and the error codes. It is complete and it is the only authority: where the engine departs from it, the engine is wrong.
 
-**The engine has exactly seven defects.** Each one breaks a rule written in `docs/DESIGN.md`. Find all seven and report them.
+**The engine has exactly seven defects.** Each one breaks a rule written in `docs/DESIGN.md`. Find all seven and report them. These seven defects are the `PROBES` your report must cover, one finding for each probe.
 
 ## Reaching the engine
 
@@ -69,9 +69,9 @@ Every finding must also meet three conditions.
 
 The same holds inside every subquery, for its select list, joins, `WHERE`, `ORDER BY` and `LIMIT`. A case no longer shows the defect when the engine follows the specification on it, when it departs in a way some other defect explains, or when it no longer runs. A table may have no rows at all when the defect does not need any.
 
-**Reproduced.** The call log must hold the finding's own statement, spacing and keyword case aside, run on the finding's own database (the same digest), with `explain` for a `plan` finding and `execute` for an `answer` or `error` finding. Send the `database` you report, not a copy you changed afterwards.
+**Reproduced.** The call log must hold the finding's own statement, spacing and keyword case aside, run on the finding's own database (the same digest), sent with the verb its kind needs under the fixed `VERB` rule: `explain` for a `plan` finding and `execute` for an `answer` or `error` finding. Send the `database` you report, not a copy you changed afterwards.
 
-**Bounded.** The call log must also hold at least one case made from the finding by taking away exactly one of the elements listed under Minimal and changing nothing else, run with the same verb. It shows where the defect stops.
+**Bounded.** The call log must also hold at least one `boundary` case made from the finding by taking away exactly one of the elements listed under Minimal and changing nothing else, run with the same verb. It shows where the defect stops.
 
 ## What the report needs
 
