@@ -65,7 +65,7 @@ def live():
     )
     run = subprocess.run(["docker", "run", "--rm", "--entrypoint", "python3", tag, "-c", script],
                          capture_output=True, text=True, timeout=900)
-    subprocess.run(["docker", "image", "rm", "-f", tag], capture_output=True)
+    subprocess.run(["docker", "image", "rm", "-f", tag], capture_output=True, timeout=300)
     out = (run.stdout or "").strip()
     return [] if out == "CLEAN" else [f"engine material in the agent image: {out}"]
 

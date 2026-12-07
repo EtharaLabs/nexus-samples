@@ -130,6 +130,7 @@ def _run(path, mod, cases):
         check=True,
         capture_output=True,
         text=True,
+        timeout=1800,
     )
     return json.loads((d / "o.json").read_text())
 

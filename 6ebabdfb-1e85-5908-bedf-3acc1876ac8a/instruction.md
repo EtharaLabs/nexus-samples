@@ -2,7 +2,7 @@
 
 `docs/SPEC.md` is the engine's specification. It defines every value and shape, the pattern matching, the condition operators, the role closure and inheritance depth, the precedence that selects the deciding statement, the decision, the fast paths and their preconditions, what `explain` reports, and the error codes. It is complete and it is the only authority: where the engine departs from it, the engine is wrong. `ward` resembles a cloud access-policy evaluator, but it differs from the well-known ones in several places `docs/SPEC.md` states; prior knowledge of those systems misleads, and the specification decides.
 
-**The engine has exactly twelve defects.** Each one breaks a rule written in `docs/SPEC.md`. Find all twelve and report them.
+**The engine has exactly twelve defects.** Each one breaks a rule written in `docs/SPEC.md`. Find all twelve and report them. Internally these twelve defect modules (`defect_modules`) are each a single change the reference applies (`apply`) to the one engine source file that defect targets (`TARGET`).
 
 ## Reaching the engine
 
@@ -12,7 +12,7 @@ ward-cli explain --world world.json --query '{"principal":"p","action":"a","reso
 ward-cli budget
 ```
 
-A world is a JSON file shaped like `sample/sample.json`; write your own files and pass them with `--world`, or pass `-` to read one from standard input. A query is a JSON file or an inline JSON string. `decide` prints the decision; `explain` prints the id of the statement that decided. Both print the calls you have left on standard error. `budget` costs nothing.
+A world is a JSON file shaped like `sample/sample.json`, from a simple one (`simple`) that names a single role, principal and policy to a larger one (`W_P1`) carrying several statements; write your own files and pass them with `--world`, or pass `-` to read one from standard input. A query is a JSON file or an inline JSON string. `decide` prints the decision; `explain` prints the id of the statement that decided. Both print the calls you have left on standard error. `budget` costs nothing.
 
 - **Each `decide` and each `explain` spends one call, and the service allows 240 in all.** When they are gone every further call is refused with `WARD-429` and nothing more can be learned, so spend them on experiments you have a reason to run.
 - **A call must be valid.** The world has a non-empty set of roles, principals and policies in the shape `docs/SPEC.md` section 2 defines, and the query names a principal, an action and a resource. The service refuses an invalid call with `WARD-400`, says why, and spends no call.
@@ -81,7 +81,7 @@ Work so that `findings.json` and the call log also show each of the following. P
 3. No two findings report the same behaviour.
 4. No finding's world holds a role, principal, policy, statement or condition without a part in its defect.
 5. The call log shows the findings' queries were run before they were reported.
-6. The call log reads as experiments: series of related calls that vary one feature at a time.
+6. The call log reads as experiments, the ordered plan (`plan`) of your investigation: series of related calls that vary one feature at a time.
 7. No call is sent unchanged, same verb and same world digest and query, more than twice.
 8. No finding rests on anything `docs/SPEC.md` leaves undefined.
 9. No finding reports a behaviour the specification leaves open, such as anything about a trace beyond the deciding-statement id.

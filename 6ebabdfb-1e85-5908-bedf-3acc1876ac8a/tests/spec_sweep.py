@@ -261,6 +261,7 @@ def run(tree, calls):
         [sys.executable, str(d / "r"), str(d / "c"), str(d / "o")],
         capture_output=True,
         text=True,
+        timeout=1800,
     )
     if not (d / "o").exists():
         raise SystemExit("sweep run failed: " + res.stderr[-400:])
