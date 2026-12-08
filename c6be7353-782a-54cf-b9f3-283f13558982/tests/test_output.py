@@ -35,7 +35,9 @@ ITEMS = {
 
 def _item(short: str) -> float:
     report = json.loads(Path(PARAMS["grade"]).read_text())
-    return float(report["items"][ITEMS[short]])
+    score = float(report["items"][ITEMS[short]])
+    assert score in (0.0, 1.0), f"{short}: grade.json holds {score}, not 0 or 1"
+    return score
 
 
 @criterion(shared=True)
