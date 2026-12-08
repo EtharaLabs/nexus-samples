@@ -21,7 +21,9 @@ GRADE = Path(__file__).resolve().parent / "grade.json"
 
 def _item(name: str) -> float:
     report = json.loads(GRADE.read_text())
-    return float(report["items"][name])
+    score = float(report["items"][name])
+    assert score in (0.0, 1.0), f"{name}: grade.json holds {score}, not 0 or 1"
+    return score
 
 
 @criterion(shared=True)
