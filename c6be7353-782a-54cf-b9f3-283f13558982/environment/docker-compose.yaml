@@ -17,8 +17,7 @@ services:
     volumes:
       - tarnd-results:/results
     healthcheck:
-      test: ["CMD", "python3", "-c",
-             "import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
       interval: 2s
       timeout: 3s
       retries: 40
