@@ -1,0 +1,11 @@
+--- a/tarn/plan/rules/outer_join.py
++++ b/tarn/plan/rules/outer_join.py
+@@ -66,7 +66,6 @@
+         right_pushed = N.LFilter(join.right, join_and(null_only))
+ 
+     inner_leg = N.LFilter(N.LJoin("inner", join.left, right_pushed, join.on), filt.pred)
+-    deep = isinstance(join.left, N.LJoin)
+-    unmatched = N.LAntiMatch(join.left, right_pushed if deep else join.right, join.on)
++    unmatched = N.LAntiMatch(join.left, join.right, join.on)
+     pad_leg = N.LFilter(N.LNullPad(unmatched, sorted(null_side)), filt.pred)
+     return N.LUnionAll(inner_leg, pad_leg)

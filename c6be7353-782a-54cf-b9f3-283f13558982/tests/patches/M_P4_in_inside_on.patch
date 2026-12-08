@@ -1,0 +1,11 @@
+--- a/tarn/exec/operators.py
++++ b/tarn/exec/operators.py
+@@ -107,7 +107,7 @@
+             for rrow in right_rows:
+                 self.stats.rows_processed += 1
+                 combined = {**lrow, **rrow}
+-                if E.truthy(E.eval_expr(self.on, combined)):
++                if E.truthy(E.eval_expr(self.on, combined, self.subquery)):
+                     out.append(combined)
+                     matched = True
+             if not matched and self.kind == "left":

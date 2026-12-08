@@ -75,10 +75,13 @@ RUN pip install --no-cache-dir --no-index --require-hashes --find-links /tmp/whe
     && mkdir -p /workspace /logs/verifier && chown 1000:1000 /workspace /logs/verifier \
     && chmod 0755 /usr/local/bin/codex \
     && ln -s /usr/local/lib/codex/codex-code-mode-host /usr/local/bin/codex-code-mode-host
-# The grader, its two shared modules, the compiled and judged criteria, the specification
-# the judge reads, and every engine tree the grader compares: the shipped engine, the
-# reference, and the seven single-fix variants. The agent's container holds none of this.
-COPY grade.py dbshape.py reduce.py test_output.py test.sh reward.toml reward-compiled.toml judge.toml DESIGN.md /tests/
+# The grader, its shared modules, the diff applier, the compiled and judged criteria,
+# the specification the judge reads, and the engine trees the grader compares. /build
+# ships only the full base engine shipped/; the reference and the seven single-fix
+# variants are stored as unified diffs under patches/, which test.sh reassembles from
+# shipped/ before grading. The agent's container holds none of this.
+COPY grade.py dbshape.py reduce.py test_output.py apply_diff.py test.sh reward.toml reward-compiled.toml judge.toml DESIGN.md /tests/
+COPY patches /tests/patches
 COPY build /build
 RUN chmod 0755 /tests/test.sh && chmod 0444 /tests/*.py /tests/*.toml /tests/DESIGN.md
 ENV PYTHONPATH=/tests HOME=/home/verifier

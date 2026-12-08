@@ -1,0 +1,11 @@
+--- a/tarn/bind.py
++++ b/tarn/bind.py
+@@ -44,7 +44,7 @@
+             column = table.column(col.name)
+         col.name = column.name
+         col.type = column.type
+-        col.collation = T.BINARY if self.nested else column.collation
++        col.collation = column.collation
+         return col
+ 
+     def declared_nullable(self, alias: str, name: str) -> bool:

@@ -1,0 +1,12 @@
+--- a/tarn/plan/joinorder.py
++++ b/tarn/plan/joinorder.py
+@@ -80,9 +80,6 @@
+             node.on = A.BinOp("=", left_key, right_key)
+             return node
+ 
+-    if left_key.type != right_key.type:
+-        node.physical = "nested"
+-        return node
+     if _estimate(node.right, ctx) >= HASH_BUILD_THRESHOLD:
+         node.physical = "hash"
+         node.on = A.BinOp("=", left_key, right_key)

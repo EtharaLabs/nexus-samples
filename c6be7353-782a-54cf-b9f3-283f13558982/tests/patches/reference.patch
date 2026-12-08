@@ -1,0 +1,77 @@
+--- a/tarn/bind.py
++++ b/tarn/bind.py
+@@ -44,7 +44,7 @@
+             column = table.column(col.name)
+         col.name = column.name
+         col.type = column.type
+-        col.collation = T.BINARY if self.nested else column.collation
++        col.collation = column.collation
+         return col
+ 
+     def declared_nullable(self, alias: str, name: str) -> bool:
+--- a/tarn/exec/expr.py
++++ b/tarn/exec/expr.py
+@@ -17,6 +17,10 @@
+     if isinstance(expr, A.Col):
+         return expr.collation or T.BINARY
+     if isinstance(expr, A.Coalesce):
++        for arg in expr.args:
++            carried = carried_collation(arg)
++            if carried is not None:
++                return carried
+         return None
+     if isinstance(expr, A.Case):
+         for _, result in expr.whens:
+--- a/tarn/exec/operators.py
++++ b/tarn/exec/operators.py
+@@ -107,7 +107,7 @@
+             for rrow in right_rows:
+                 self.stats.rows_processed += 1
+                 combined = {**lrow, **rrow}
+-                if E.truthy(E.eval_expr(self.on, combined)):
++                if E.truthy(E.eval_expr(self.on, combined, self.subquery)):
+                     out.append(combined)
+                     matched = True
+             if not matched and self.kind == "left":
+--- a/tarn/plan/joinorder.py
++++ b/tarn/plan/joinorder.py
+@@ -80,9 +80,6 @@
+             node.on = A.BinOp("=", left_key, right_key)
+             return node
+ 
+-    if left_key.type != right_key.type:
+-        node.physical = "nested"
+-        return node
+     if _estimate(node.right, ctx) >= HASH_BUILD_THRESHOLD:
+         node.physical = "hash"
+         node.on = A.BinOp("=", left_key, right_key)
+--- a/tarn/plan/rules/outer_join.py
++++ b/tarn/plan/rules/outer_join.py
+@@ -13,6 +13,7 @@
+ def _walk(node, ctx):
+     if isinstance(node, N.LFilter):
+         node.child = _walk(node.child, ctx)
++        _convert_inner_joins(node, ctx)
+         if isinstance(node.child, N.LJoin) and node.child.kind == "left":
+             return _rewrite(node, ctx)
+         return node
+@@ -66,7 +67,6 @@
+         right_pushed = N.LFilter(join.right, join_and(null_only))
+ 
+     inner_leg = N.LFilter(N.LJoin("inner", join.left, right_pushed, join.on), filt.pred)
+-    deep = isinstance(join.left, N.LJoin)
+-    unmatched = N.LAntiMatch(join.left, right_pushed if deep else join.right, join.on)
++    unmatched = N.LAntiMatch(join.left, join.right, join.on)
+     pad_leg = N.LFilter(N.LNullPad(unmatched, sorted(null_side)), filt.pred)
+     return N.LUnionAll(inner_leg, pad_leg)
+--- a/tarn/storage/index.py
++++ b/tarn/storage/index.py
+@@ -10,7 +10,7 @@
+     if value is None:
+         return (0,)
+     if isinstance(value, str):
+-        return (1, value)
++        return (1, T.collate_key(value, collation))
+     if isinstance(value, bool):
+         return (1, int(value))
+     return (1, value)

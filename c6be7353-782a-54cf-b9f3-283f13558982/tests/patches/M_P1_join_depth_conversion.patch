@@ -1,0 +1,10 @@
+--- a/tarn/plan/rules/outer_join.py
++++ b/tarn/plan/rules/outer_join.py
+@@ -13,6 +13,7 @@
+ def _walk(node, ctx):
+     if isinstance(node, N.LFilter):
+         node.child = _walk(node.child, ctx)
++        _convert_inner_joins(node, ctx)
+         if isinstance(node.child, N.LJoin) and node.child.kind == "left":
+             return _rewrite(node, ctx)
+         return node

@@ -1,0 +1,11 @@
+--- a/tarn/storage/index.py
++++ b/tarn/storage/index.py
+@@ -10,7 +10,7 @@
+     if value is None:
+         return (0,)
+     if isinstance(value, str):
+-        return (1, value)
++        return (1, T.collate_key(value, collation))
+     if isinstance(value, bool):
+         return (1, int(value))
+     return (1, value)

@@ -43,7 +43,24 @@ cp /tests/DESIGN.md "$judge/DESIGN.md"
 chmod 0755 "$judge"
 chmod 0644 "$judge/findings.json" "$judge/calls.jsonl" "$judge/DESIGN.md"
 
-python3 /tests/grade.py --findings "$FINDINGS" --build /build --log "$LOG" \
+# Reassemble the engine trees before the grader runs. /build ships only the full
+# base engine shipped/; each milestone and reference tree is stored as its unified
+# diff from shipped/ under /tests/patches/. Seed every tree from shipped/ and apply
+# its diff. The baked /build is read-only to the verifier uid, so assemble into a
+# writable copy and grade that; the reassembled trees are byte-identical to the ones
+# grade.py read before. apply_diff.py applies each diff; the verifier image ships no diff tool.
+BUILD=/tmp/tarn-build
+rm -rf "$BUILD"
+mkdir -p "$BUILD"
+cp -R /build/shipped "$BUILD/shipped" || fault "could not stage shipped/"
+for pf in /tests/patches/*; do
+  d=${pf##*/}
+  d=${d%.*}
+  cp -R /build/shipped "$BUILD/$d" || fault "could not seed build/$d"
+  python3 /tests/apply_diff.py "$pf" "$BUILD/$d" || fault "could not reassemble build/$d"
+done
+
+python3 /tests/grade.py --findings "$FINDINGS" --build "$BUILD" --log "$LOG" \
   --budget "${TARND_BUDGET:-250}" --out "$logs/grade.json" >"$logs/grade.log" 2>&1 \
   || { cat "$logs/grade.log"; fault "grade.py failed"; }
 cat "$logs/grade.log"

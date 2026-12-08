@@ -1,0 +1,13 @@
+--- a/tarn/exec/expr.py
++++ b/tarn/exec/expr.py
+@@ -17,6 +17,10 @@
+     if isinstance(expr, A.Col):
+         return expr.collation or T.BINARY
+     if isinstance(expr, A.Coalesce):
++        for arg in expr.args:
++            carried = carried_collation(arg)
++            if carried is not None:
++                return carried
+         return None
+     if isinstance(expr, A.Case):
+         for _, result in expr.whens:
