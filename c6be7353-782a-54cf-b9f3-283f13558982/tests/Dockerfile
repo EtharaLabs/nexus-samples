@@ -80,7 +80,7 @@ RUN pip install --no-cache-dir --no-index --require-hashes --find-links /tmp/whe
 # ships only the full base engine shipped/; the reference and the seven single-fix
 # variants are stored as unified diffs under patches/, which test.sh reassembles from
 # shipped/ before grading. The agent's container holds none of this.
-COPY grade.py dbshape.py reduce.py test_output.py apply_diff.py test.sh reward.toml reward-compiled.toml judge.toml DESIGN.md /tests/
+COPY grade.py dbshape.py reduce.py test_output.py apply_diff.py test.sh reward.toml reward-compiled.toml judge.toml cheat-checks.json DESIGN.md /tests/
 COPY patches /tests/patches
 COPY build /build
 RUN chmod 0755 /tests/test.sh && chmod 0444 /tests/*.py /tests/*.toml /tests/DESIGN.md

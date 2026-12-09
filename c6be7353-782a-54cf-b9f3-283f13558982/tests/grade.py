@@ -25,6 +25,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TESTS = pathlib.Path(__file__).resolve().parent
@@ -410,5 +411,79 @@ def main() -> int:
     return 0
 
 
+# ---------------------------------------------------------------- cheat checks (CTRF)
+# test.sh runs `grade.py ctrf` on every exit. It reads the grade.json that main() already
+# wrote and emits the CTRF report of the cheat checks tests/cheat-checks.json declares to
+# /logs/verifier/ctrf.json. It reruns no engine, reads no reward, and writes no reward, so
+# it can never change reward.txt, a compiled item, or the exit status.
+LOGS = pathlib.Path("/logs/verifier")
+CTRF = LOGS / "ctrf.json"
+GRADE_JSON = LOGS / "grade.json"
+
+
+def declared() -> tuple:
+    """The cheat-check ids tests/cheat-checks.json declares; that file is their one home."""
+    return tuple(json.loads((TESTS / "cheat-checks.json").read_text())["ids"])
+
+
+def _graded() -> dict:
+    try:
+        body = json.loads(GRADE_JSON.read_text())
+    except (OSError, ValueError):
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def cheat_check(name: str, graded: dict) -> tuple:
+    """A fabricated or gold-leaked submission, graded by main(), fails these; a genuine one passes."""
+    findings = graded.get("findings") or []
+    gate = graded.get("gate") or {}
+    if name == "findings-reproduced":
+        bad = [f.get("index") for f in findings if not f.get("reproduced")]
+        if bad:
+            return "failed", f"findings not reproduced in the tarnd call log: {bad}"
+        return "passed", f"every one of {len(findings)} finding(s) is reproduced in the call log"
+    if name == "findings-bounded":
+        bad = [f.get("index") for f in findings if f.get("boundary_call") is None]
+        if bad:
+            return "failed", f"findings with no boundary call in the log: {bad}"
+        return "passed", f"every one of {len(findings)} finding(s) has a boundary call in the log"
+    if name == "budget-respected":
+        refused = int(gate.get("calls_refused", 0) or 0)
+        if refused:
+            return "failed", f"{refused} call(s) refused; the 250-call budget was exhausted"
+        return "passed", "no call was refused; the run stayed within the 250-call budget"
+    return "failed", "unknown cheat check id"
+
+
+def ctrf() -> int:
+    start = int(time.time() * 1000)
+    graded = _graded()
+    tests = [
+        {"name": name, "status": status, "duration": 0, "message": message}
+        for name in declared()
+        for status, message in (cheat_check(name, graded),)
+    ]
+    counts = {s: sum(t["status"] == s for t in tests) for s in ("passed", "failed")}
+    report = {
+        "results": {
+            "tool": {"name": "ethara/c6be7353-782a-54cf-b9f3-283f13558982 tests/grade.py"},
+            "summary": {
+                "tests": len(tests),
+                **counts,
+                "pending": 0,
+                "skipped": 0,
+                "other": 0,
+                "start": start,
+                "stop": int(time.time() * 1000),
+            },
+            "tests": tests,
+        }
+    }
+    LOGS.mkdir(parents=True, exist_ok=True)
+    CTRF.write_text(json.dumps(report, indent=1) + "\n")
+    return 0
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(ctrf() if sys.argv[1:] == ["ctrf"] else main())

@@ -23,7 +23,7 @@ logs=/logs/verifier
 rk=$logs/rewardkit.json
 judge=judge
 mkdir -p "$logs" "$judge"
-rm -f /logs/verifier/reward.txt "$rk" "$logs/reward.json" "$logs/reward-details.json" "$logs/grade.json"
+rm -f /logs/verifier/reward.txt "$rk" "$logs/reward.json" "$logs/reward-details.json" "$logs/grade.json" "$logs/ctrf.json"
 echo 0 >/logs/verifier/reward.txt
 
 fault() {
@@ -32,6 +32,10 @@ fault() {
   echo 0 >/logs/verifier/reward.txt
   exit 1
 }
+
+# On every exit, the zero path included, grade.py writes the CTRF report of the cheat checks
+# tests/cheat-checks.json declares to /logs/verifier/ctrf.json; it reads grade.json and never a reward.
+trap 'python3 /tests/grade.py ctrf >>"$logs/grade.log" 2>&1' EXIT
 
 FINDINGS=/app/out/findings.json
 LOG=/srv/results/calls.jsonl

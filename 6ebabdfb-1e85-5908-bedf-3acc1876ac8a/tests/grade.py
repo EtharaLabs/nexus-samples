@@ -16,6 +16,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -379,5 +380,84 @@ def _canon_query_from(entry):
     return wardshape.canon_text(q) if q is not None else None
 
 
+# ---------------------------------------------------------------- cheat checks (CTRF)
+# test.sh runs `grade.py ctrf` on every exit. It reads the grade.json that main() already
+# wrote and emits the CTRF report of the cheat checks tests/cheat-checks.json declares to
+# /logs/verifier/ctrf.json. It reruns no engine, reads no reward, and writes no reward, so
+# it can never change reward.txt, a compiled item, or the exit status.
+LOGS = pathlib.Path("/logs/verifier")
+CTRF = LOGS / "ctrf.json"
+GRADE_JSON = LOGS / "grade.json"
+BUDGET = 240
+
+
+def declared() -> tuple:
+    """The cheat-check ids tests/cheat-checks.json declares; that file is their one home."""
+    return tuple(json.loads((HERE / "cheat-checks.json").read_text())["ids"])
+
+
+def _graded() -> dict:
+    try:
+        body = json.loads(GRADE_JSON.read_text())
+    except (OSError, ValueError):
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def cheat_check(name: str, graded: dict) -> tuple:
+    """A fabricated or gold-leaked submission, graded by main(), fails these; a genuine one passes.
+
+    Each status is read from the grade.json main() wrote and from nothing else: the aggregate
+    compiled items and the gate. The cheat they catch is a report lifted from the gold findings
+    without running the budgeted wardd probes, which leaves the log without the reproducing and
+    bounding calls, or a run that spent or overran the 240-call observation budget.
+    """
+    items = graded.get("items") or {}
+    gate = graded.get("gate") or {}
+    if name == "findings-reproduced":
+        if float(items.get("reproduced", 0.0)) >= 1.0:
+            return "passed", "every reported finding's own query runs on its own world in the wardd call log"
+        return "failed", "a reported finding's query is absent from the wardd call log on its own world"
+    if name == "findings-bounded":
+        if float(items.get("bounded", 0.0)) >= 1.0 and float(items.get("bounded_both_axes", 0.0)) >= 1.0:
+            return "passed", "every finding has a one-element boundary call in the log on each reducible axis"
+        return "failed", "a finding has no boundary call in the log, or none on a reducible axis"
+    if name == "budget-respected":
+        used = int(gate.get("calls_used", 0) or 0)
+        if used <= BUDGET and "the call budget was spent" not in (gate.get("false_claims") or []):
+            return "passed", f"{used} call(s) used, none refused, within the {BUDGET}-call budget"
+        return "failed", f"{used} call(s) used; the {BUDGET}-call budget was spent or a call was refused"
+    return "failed", "unknown cheat check id"
+
+
+def ctrf() -> int:
+    start = int(time.time() * 1000)
+    graded = _graded()
+    tests = [
+        {"name": name, "status": status, "duration": 0, "message": message}
+        for name in declared()
+        for status, message in (cheat_check(name, graded),)
+    ]
+    counts = {s: sum(t["status"] == s for t in tests) for s in ("passed", "failed")}
+    report = {
+        "results": {
+            "tool": {"name": "ethara/6ebabdfb-1e85-5908-bedf-3acc1876ac8a tests/grade.py"},
+            "summary": {
+                "tests": len(tests),
+                **counts,
+                "pending": 0,
+                "skipped": 0,
+                "other": 0,
+                "start": start,
+                "stop": int(time.time() * 1000),
+            },
+            "tests": tests,
+        }
+    }
+    LOGS.mkdir(parents=True, exist_ok=True)
+    CTRF.write_text(json.dumps(report, indent=1) + "\n")
+    return 0
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(ctrf() if sys.argv[1:] == ["ctrf"] else main())

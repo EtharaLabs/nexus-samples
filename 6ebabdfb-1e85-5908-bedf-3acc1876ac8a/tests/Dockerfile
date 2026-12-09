@@ -77,7 +77,7 @@ RUN pip install --no-cache-dir --no-index --require-hashes --find-links tmp/whee
 # The grader and its modules, the compiled and judged criteria, the specification the
 # judge reads, and every engine tree the grader compares: the reference, the shipped
 # engine, and the twelve single-fix variants. The agent's container holds none of this.
-COPY grade.py reduce.py wardshape.py oracle.py test_output.py test.sh reward.toml reward-compiled.toml judge.toml SPEC.md /tests/
+COPY grade.py reduce.py wardshape.py oracle.py test_output.py test.sh reward.toml reward-compiled.toml judge.toml cheat-checks.json SPEC.md /tests/
 COPY build /tests/build
 RUN chmod 0755 /tests/test.sh && chmod 0444 /tests/*.py /tests/*.toml /tests/SPEC.md
 ENV HOME=/home/verifier
